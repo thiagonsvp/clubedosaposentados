@@ -67,6 +67,19 @@ describe('a vez', () => {
   })
 })
 
+test('nenhuma jogada altera o estado recebido', () => {
+  const freeze = <T,>(o: T): T => {
+    if (o && typeof o === 'object') Object.values(Object.freeze(o)).forEach(freeze)
+    return o
+  }
+  const r = freeze(round({ hands: [cs('4H 5H 6H'), cs('KD'), cs('JD'), cs('9D')], melds: [[meld('x', '7H 8H 9H')], []] }))
+  play(r, down('4H 5H 6H'))
+  play(r, { type: 'extend', meldId: 'x', cards: cs('6H') })
+  play(r, drop('4H'))
+  play(freeze(round({ phase: 'draw' })), PILE)
+  play(freeze(round({ phase: 'draw' })), DRAW)
+})
+
 describe('lixo', () => {
   test('leva tudo', () => {
     const r = play(round({ phase: 'draw' }), PILE)

@@ -1,0 +1,42 @@
+import type { CardId } from './cards.ts'
+import type { Match } from './match.ts'
+import type { Meld } from './melds.ts'
+import type { Round, Seat } from './round.ts'
+
+export interface MatchView extends Pick<Match, 'scores' | 'roundNumber' | 'status' | 'winner' | 'history' | 'lastMove'>,
+  Pick<Round, 'turn' | 'phase' | 'mortosTaken' | 'vulnerable' | 'opened' | 'wentOut'> {
+  melds: [Meld[], Meld[]]
+  discard: CardId[]
+  stockCount: number
+  mortosCount: number
+  handCounts: number[]
+  /** null para quem assiste. */
+  hand: CardId[] | null
+  soleDiscard: CardId | null
+}
+
+/** Monta a visão campo a campo, para que nada novo no estado vaze sem querer. */
+export function viewFor(m: Match, seat: Seat | null): MatchView {
+  const r = m.round
+  return {
+    scores: m.scores,
+    roundNumber: m.roundNumber,
+    status: m.status,
+    winner: m.winner,
+    history: m.history,
+    lastMove: m.lastMove,
+    turn: r.turn,
+    phase: r.phase,
+    melds: r.melds,
+    discard: r.discard,
+    mortosTaken: r.mortosTaken,
+    vulnerable: r.vulnerable,
+    opened: r.opened,
+    wentOut: r.wentOut,
+    stockCount: r.stock.length,
+    mortosCount: r.mortos.length,
+    handCounts: r.hands.map((h) => h.length),
+    hand: seat === null ? null : r.hands[seat],
+    soleDiscard: seat === r.turn ? r.soleDiscard : null,
+  }
+}

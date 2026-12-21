@@ -192,8 +192,22 @@ function apply(r: Round, seat: Seat, a: Action): RuleError | null {
   }
 }
 
+/** Copia os contêineres que `apply` altera; os jogos em si são trocados, nunca editados. */
+function cloneRound(r: Round): Round {
+  return {
+    ...r,
+    hands: r.hands.map((h) => [...h]),
+    stock: [...r.stock],
+    discard: [...r.discard],
+    mortos: [...r.mortos],
+    melds: [[...r.melds[0]], [...r.melds[1]]],
+    mortosTaken: [...r.mortosTaken],
+    opened: [...r.opened],
+  }
+}
+
 export function applyAction(r: Round, seat: Seat, a: Action): Result {
-  const round = structuredClone(r)
+  const round = cloneRound(r)
   const error = apply(round, seat, a)
   return error ? { ok: false, error } : { ok: true, round }
 }
