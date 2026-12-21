@@ -8,13 +8,16 @@ export class ApiClientError extends Error {
   }
 }
 
+/** Endereço público da função do jogo. Não é segredo: todo navegador que joga o recebe. */
+const PUBLISHED = 'https://supabase.vps7584.panel.icontainer.run/functions/v1/buraco'
+
 export type Call = <T>(op: string, body?: object) => Promise<T>
 export type Session = ServerSession & { groupCode: string }
 
 export function createCall(
   request: (url: string, init?: RequestInit) => Promise<Response>, getToken: () => string | null, onExpired: () => void,
 ): Call {
-  const url = import.meta.env?.VITE_API_URL ?? 'http://localhost:8787/api'
+  const url = import.meta.env?.VITE_API_URL || (import.meta.env?.PROD ? PUBLISHED : 'http://localhost:8787/api')
   return async <T>(op: string, body: object = {}) => {
     const token = getToken()
     let json: { ok: true; data: T } | { ok: false; error: { code: string; message: string } }
