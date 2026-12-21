@@ -1,6 +1,6 @@
 // Servidor local: o mesmo handler de produção sobre um Postgres embutido. Código do grupo: "dev".
 import { PGlite } from '@electric-sql/pglite'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { cryptoRandomInt } from '../supabase/functions/_shared/game/cards.ts'
 import { pgliteDb } from '../supabase/functions/_shared/server/db.ts'
@@ -13,10 +13,11 @@ const PAGE = 'http://localhost:5173/#g=dev'
 const DATA = '.dev-data/db'
 
 async function openLocal() {
-  const fresh = !existsSync(DATA)
   mkdirSync(DATA, { recursive: true })
   const pg = await PGlite.create(DATA)
-  if (fresh) await pg.exec(readFileSync('supabase/migrations/0001_init.sql', 'utf8'))
+  // Olha o banco, não a pasta: se a primeira vez foi interrompida, termina agora.
+  const { rows } = await pg.query("select 1 from pg_namespace where nspname = 'buraco'")
+  if (rows.length === 0) await pg.exec(readFileSync('supabase/migrations/0001_init.sql', 'utf8'))
   return pgliteDb(pg)
 }
 
@@ -50,4 +51,4 @@ createServer(async (req, res) => {
     ...(req.method === 'POST' && { body }),
   }))
   res.writeHead(response.status, Object.fromEntries(response.headers)).end(await response.text())
-}).listen(PORT, () => console.log(`Servidor ligado. Em outro terminal, rode "npm run dev" e abra ${PAGE}`))
+}).listen(PORT, () => console.log(`Servidor ligado. Abra o jogo em ${PAGE}`))

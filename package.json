@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "jogar": "node dev/jogar.ts",
     "dev": "vite",
     "dev:api": "node dev/server.ts",
     "build": "vite build",

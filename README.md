@@ -15,8 +15,7 @@ Precisa do Node 24.
 
 ```bash
 npm install
-npm run dev:api   # em um terminal: servidor local, código do grupo "dev"
-npm run dev       # em outro: http://localhost:5173/#g=dev
+npm run jogar     # depois abra http://localhost:5173/#g=dev
 ```
 
 O banco local fica em `.dev-data/`. Para recomeçar do zero, apague `.dev-data/db`.
