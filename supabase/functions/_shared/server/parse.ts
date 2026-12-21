@@ -2,7 +2,7 @@ import { type CardId, DECK_SIZE } from '../game/cards.ts'
 import type { MatchAction } from '../game/match.ts'
 import type { WildSide } from '../game/melds.ts'
 import type { Seat } from '../game/round.ts'
-import type { TableCommand } from '../table/table.ts'
+import { isBotId, type TableCommand } from '../table/table.ts'
 import { ApiError } from './auth.ts'
 
 type Raw = Record<string, unknown>
@@ -22,6 +22,7 @@ export function uuid(x: unknown): string {
   if (typeof x !== 'string' || !UUID.test(x)) throw badRequest()
   return x
 }
+const seatId = (x: unknown): string => typeof x === 'string' && isBotId(x) ? x : uuid(x)
 export function integer(x: unknown, min: number, max: number): number {
   if (!Number.isInteger(x) || (x as number) < min || (x as number) > max) throw badRequest()
   return x as number
@@ -70,11 +71,13 @@ export function parseCommand(x: unknown, name: string): TableCommand {
       return { type: 'join', name }
     case 'leave':
     case 'shuffle':
+    case 'fill_bots':
+    case 'clear_bots':
     case 'start':
     case 'annul':
       return { type: cmd.type }
     case 'arrange':
-      return { type: 'arrange', seats: list(cmd.seats, 4, (s) => (s === null ? null : uuid(s))) }
+      return { type: 'arrange', seats: list(cmd.seats, 4, (s) => (s === null ? null : seatId(s))) }
     case 'replace':
       return { type: 'replace', seat: integer(cmd.seat, 0, 3) as Seat }
     case 'play':

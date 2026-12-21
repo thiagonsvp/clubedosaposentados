@@ -18,7 +18,7 @@ export function FimPartida({ view, result, me, onDone }: {
     return () => clearTimeout(timer)
   }, [drawing, step])
 
-  const name = (id: string) => view.members.find((m) => m.id === id)?.name ?? 'Quem saiu da mesa'
+  const name = (id: string) => view.members.find((m) => m.id === id)?.name ?? result.names?.[id] ?? 'Quem saiu da mesa'
   const pair = (ids: string[]) => ids.map(name).join(' e ')
   const team = result.scores[0] > result.scores[1] ? 0 : 1
   // Termina destacando quem foi sorteado para sair.

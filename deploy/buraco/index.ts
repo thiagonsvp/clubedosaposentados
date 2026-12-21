@@ -135,94 +135,6 @@ async function authenticate(db, token) {
 async function logout(db, token) {
 	await db.query("delete from public.buraco_sessions where token_hash = $1", [await sha256(token)]);
 }
-// supabase/functions/_shared/server/parse.ts
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const badRequest = () => new ApiError("BAD_REQUEST", "Pedido inválido. Atualize a página e tente de novo.");
-function object(x) {
-	if (typeof x !== "object" || x === null || Array.isArray(x)) throw badRequest();
-	return x;
-}
-function text(x) {
-	if (typeof x !== "string" || x.length > 200) throw badRequest();
-	return x;
-}
-function uuid(x) {
-	if (typeof x !== "string" || !UUID.test(x)) throw badRequest();
-	return x;
-}
-function integer(x, min, max) {
-	if (!Number.isInteger(x) || x < min || x > max) throw badRequest();
-	return x;
-}
-function list(x, max, item) {
-	if (!Array.isArray(x) || x.length > max) throw badRequest();
-	return x.map(item);
-}
-function oneOf(x, options) {
-	if (!options.includes(x)) throw badRequest();
-	return x;
-}
-const card = (x) => integer(x, 0, 103);
-const cards = (x) => list(x, 104, card);
-const side = (x) => x === void 0 ? {} : { side: oneOf(x, ["low", "high"]) };
-function parseAction(x) {
-	const a = object(x);
-	switch (a.type) {
-		case "draw": return {
-			type: "draw",
-			from: oneOf(a.from, ["stock", "discard"])
-		};
-		case "meld": return {
-			type: "meld",
-			melds: list(a.melds, 40, (m) => {
-				const meld = object(m);
-				return {
-					cards: cards(meld.cards),
-					...side(meld.side)
-				};
-			})
-		};
-		case "extend": return {
-			type: "extend",
-			meldId: text(a.meldId),
-			cards: cards(a.cards),
-			...side(a.side)
-		};
-		case "discard": return {
-			type: "discard",
-			card: card(a.card)
-		};
-		case "next_round": return { type: "next_round" };
-	}
-	throw badRequest();
-}
-/** Reconstrói o comando só com campos conhecidos. O nome vem da sessão, nunca do pedido. */
-function parseCommand(x, name) {
-	const cmd = object(x);
-	switch (cmd.type) {
-		case "join": return {
-			type: "join",
-			name
-		};
-		case "leave":
-		case "shuffle":
-		case "start":
-		case "annul": return { type: cmd.type };
-		case "arrange": return {
-			type: "arrange",
-			seats: list(cmd.seats, 4, (s) => s === null ? null : uuid(s))
-		};
-		case "replace": return {
-			type: "replace",
-			seat: integer(cmd.seat, 0, 3)
-		};
-		case "play": return {
-			type: "play",
-			action: parseAction(cmd.action)
-		};
-	}
-	throw badRequest();
-}
 // supabase/functions/_shared/game/melds.ts
 const TOP = 14;
 /** Tenta encaixar as cartas em `low..low+n-1`; no máximo um 2 cobre uma falta. */
@@ -493,32 +405,88 @@ function scoreRound(r) {
 	};
 	return [score(0), score(1)];
 }
-// supabase/functions/_shared/game/view.ts
-/** Monta a visão campo a campo, para que nada novo no estado vaze sem querer. */
-function viewFor(m, seat) {
-	const r = m.round;
-	return {
-		scores: m.scores,
-		roundNumber: m.roundNumber,
-		status: m.status,
-		winner: m.winner,
-		history: m.history,
-		lastMove: m.lastMove,
-		turn: r.turn,
-		phase: r.phase,
-		melds: r.melds,
-		discard: r.discard,
-		mortosTaken: r.mortosTaken,
-		vulnerable: r.vulnerable,
-		opened: r.opened,
-		wentOut: r.wentOut,
-		finalDiscardTurn: r.finalDiscardTurn,
-		stockCount: r.stock.length,
-		mortosCount: r.mortos.length,
-		handCounts: r.hands.map((h) => h.length),
-		hand: seat === null ? null : r.hands[seat],
-		soleDiscard: seat === r.turn ? r.soleDiscard : null
+// supabase/functions/_shared/game/bot.ts
+/** Escolhe somente ações que a mesma regra dos jogadores aceita. */
+function chooseBotAction(match, seat) {
+	const round = match.round;
+	const hand = round.hands[seat];
+	if (round.phase === "draw") {
+		if (round.stock.length === 0) return {
+			type: "draw",
+			from: "discard"
+		};
+		const top = round.discard.at(-1);
+		if (top !== void 0 && round.discard.length <= 5) {
+			const nearby = hand.filter((card) => suitOf(card) === suitOf(top) && Math.abs(rankOf(card) - rankOf(top)) <= 2);
+			const extendsMeld = round.melds[teamOf(seat)].some((meld) => typeof buildMeld(meld.id, [...meld.cards, top]) !== "string");
+			if (nearby.length >= 2 || extendsMeld) return {
+				type: "draw",
+				from: "discard"
+			};
+		}
+		return {
+			type: "draw",
+			from: "stock"
+		};
+	}
+	for (const action of meldCandidates(match, seat)) if (applyAction(round, seat, action).ok) return action;
+	const usefulness = (card) => rankOf(card) === 2 ? 99 : hand.filter((other) => other !== card && suitOf(other) === suitOf(card) && Math.abs(rankOf(other) - rankOf(card)) <= 2).length;
+	const discards = [...hand].sort((a, b) => usefulness(a) - usefulness(b) || valueOf(a) - valueOf(b));
+	for (const card of discards) {
+		const action = {
+			type: "discard",
+			card
+		};
+		if (applyAction(round, seat, action).ok) return action;
+	}
+	throw new Error("Robô sem descarte válido");
+}
+function* meldCandidates(match, seat) {
+	const round = match.round;
+	const hand = round.hands[seat];
+	const team = teamOf(seat);
+	for (const meld of round.melds[team]) for (const card of hand) if (typeof buildMeld(meld.id, [...meld.cards, card]) !== "string") yield {
+		type: "extend",
+		meldId: meld.id,
+		cards: [card]
 	};
+	const runs = [];
+	for (const suit of "SHDC") {
+		const own = hand.filter((card) => suitOf(card) === suit);
+		for (let low = 1; low <= 12; low++) {
+			const run = [];
+			for (let rank = low; rank <= 14; rank++) {
+				const card = own.find((candidate) => rankOf(candidate) === (rank === 14 ? 1 : rank) && !run.includes(candidate));
+				if (card === void 0) break;
+				run.push(card);
+			}
+			if (run.length >= 3) runs.push(run);
+		}
+	}
+	runs.sort((a, b) => b.length - a.length);
+	const disjoint = [];
+	for (const run of runs) if (disjoint.every((other) => run.every((card) => !other.includes(card)))) disjoint.push(run);
+	if (disjoint.length > 1) yield {
+		type: "meld",
+		melds: disjoint.map((cards) => ({ cards }))
+	};
+	for (const run of runs) yield {
+		type: "meld",
+		melds: [{ cards: run }]
+	};
+	const wild = hand.find((card) => rankOf(card) === 2);
+	if (wild !== void 0 && hand.length <= 8) for (const first of hand) for (const second of hand) {
+		if (first >= second || first === wild || second === wild || suitOf(first) !== suitOf(second)) continue;
+		const cards = [
+			first,
+			second,
+			wild
+		];
+		if (typeof buildMeld("bot", cards) !== "string") yield {
+			type: "meld",
+			melds: [{ cards }]
+		};
+	}
 }
 const VULNERABLE_SCORE = 1500;
 const SUIT_SYMBOL = {
@@ -650,6 +618,7 @@ function rotate(seats, winner, queue, online, rnd) {
 		draw: null
 	};
 }
+const isBotId = (id) => id !== null && /^bot:[1-9]\d*$/.test(id);
 function newTable(ownerId, name) {
 	return {
 		ownerId,
@@ -672,7 +641,7 @@ function ownerIsAway(t, ctx) {
 }
 /** Entre os presentes, quem está conectado há mais tempo. */
 function longestOnline(ids, ctx) {
-	return ids.filter((id) => ctx.presence.get(id)?.online).sort((a, b) => ctx.presence.get(a).connectedSince - ctx.presence.get(b).connectedSince)[0];
+	return ids.filter((id) => !isBotId(id) && ctx.presence.get(id)?.online).sort((a, b) => ctx.presence.get(a).connectedSince - ctx.presence.get(b).connectedSince)[0];
 }
 /** Fora de partida, a função passa adiante se o dono sumir. */
 function effectiveOwner(t, ctx) {
@@ -701,6 +670,17 @@ function applyTable(t, actor, cmd, ctx) {
 		if (t.phase === "playing" && t.seats.includes(actor)) return fail("MATCH_RUNNING");
 		const { [actor]: _, ...members } = t.members;
 		const rest = Object.keys(members);
+		if (!rest.some((id) => !isBotId(id))) return done({
+			members: {},
+			ownerId: actor,
+			seats: [
+				null,
+				null,
+				null,
+				null
+			],
+			queue: []
+		});
 		const heir = t.seats.includes(actor) ? t.queue.find((id) => ctx.presence.get(id)?.online) ?? null : null;
 		return done({
 			members,
@@ -729,8 +709,9 @@ function applyTable(t, actor, cmd, ctx) {
 			const displaced = t.seats.filter((id) => id !== null && !chosen.includes(id));
 			return done({
 				ownerId,
+				members: Object.fromEntries(Object.entries(t.members).filter(([id]) => !displaced.includes(id) || !isBotId(id))),
 				seats: cmd.seats,
-				queue: [...t.queue.filter((id) => !chosen.includes(id)), ...displaced]
+				queue: [...t.queue.filter((id) => !chosen.includes(id)), ...displaced.filter((id) => !isBotId(id))]
 			});
 		}
 		case "shuffle": return done({
@@ -743,12 +724,41 @@ function applyTable(t, actor, cmd, ctx) {
 			const old = t.seats[cmd.seat];
 			return done({
 				ownerId,
+				members: old && isBotId(old) ? Object.fromEntries(Object.entries(t.members).filter(([id]) => id !== old)) : t.members,
 				seats: t.seats.map((id, i) => i === cmd.seat ? next : id),
-				queue: [...t.queue.filter((id) => id !== next), ...old ? [old] : []]
+				queue: [...t.queue.filter((id) => id !== next), ...old && !isBotId(old) ? [old] : []]
 			});
 		}
+		case "fill_bots": {
+			if (!t.seats.includes(null)) return fail("NO_EMPTY_SEAT");
+			const members = { ...t.members };
+			let number = 1;
+			return done({
+				ownerId,
+				members,
+				seats: t.seats.map((id) => {
+					if (id !== null) return id;
+					while (Object.hasOwn(members, `bot:${number}`)) number++;
+					const botId = `bot:${number}`;
+					members[botId] = `Robô ${number}`;
+					number++;
+					return botId;
+				})
+			});
+		}
+		case "clear_bots":
+			if (!t.seats.some(isBotId)) return {
+				ok: true,
+				table: t
+			};
+			return done({
+				ownerId,
+				members: Object.fromEntries(Object.entries(t.members).filter(([id]) => !isBotId(id))),
+				seats: t.seats.map((id) => isBotId(id) ? null : id),
+				queue: t.queue.filter((id) => !isBotId(id))
+			});
 		case "start":
-			if (!t.seats.every((id) => id !== null && ctx.presence.get(id)?.online)) return fail("SEATS_NOT_READY");
+			if (!t.seats.every((id) => id !== null && (isBotId(id) || ctx.presence.get(id)?.online))) return fail("SEATS_NOT_READY");
 			return done({
 				ownerId,
 				phase: "playing",
@@ -762,7 +772,7 @@ function join(t, actor, name) {
 		ok: true,
 		table: t
 	};
-	const empty = Object.keys(t.members).length === 0;
+	const empty = !Object.keys(t.members).some((id) => !isBotId(id));
 	const table = {
 		...t,
 		ownerId: empty ? actor : t.ownerId,
@@ -810,7 +820,10 @@ function play(t, actor, action, ctx) {
 	const winner = match.winner;
 	const pair = (team) => [t.seats[team], t.seats[team + 2]];
 	const online = new Set([...ctx.presence].filter(([, p]) => p.online).map(([id]) => id));
+	for (const id of t.seats) if (isBotId(id)) online.add(id);
 	const next = rotate(t.seats, winner, t.queue, online, ctx.rnd);
+	const queue = next.queue.filter((id) => !isBotId(id));
+	const members = Object.fromEntries(Object.entries(t.members).filter(([id]) => !isBotId(id) || next.seats.includes(id)));
 	return {
 		ok: true,
 		ended: "finished",
@@ -818,16 +831,161 @@ function play(t, actor, action, ctx) {
 			...t,
 			phase: "lobby",
 			match: null,
+			members,
 			seats: next.seats,
-			queue: next.queue,
+			queue,
 			lastResult: {
 				winners: pair(winner),
 				losers: pair(1 - winner),
 				scores: match.scores,
 				history: match.history,
-				draw: next.draw
+				draw: next.draw,
+				names: t.members
 			}
 		}
+	};
+}
+/** Resolve no servidor as vezes consecutivas dos robôs antes de responder ao jogador. */
+function runBots(t, ctx) {
+	let table = t;
+	for (let step = 0; step < 250; step++) {
+		if (!table.match || table.match.status !== "playing") return {
+			ok: true,
+			table
+		};
+		const seat = table.match.round.turn;
+		const botId = table.seats[seat];
+		if (!isBotId(botId)) return {
+			ok: true,
+			table
+		};
+		const action = chooseBotAction(table.match, seat);
+		const result = applyTable(table, botId, {
+			type: "play",
+			action
+		}, ctx);
+		if (!result.ok) throw new Error(`Jogada inválida do robô: ${result.error}`);
+		table = result.table;
+		if (result.ended) return result;
+	}
+	throw new Error("Robôs excederam o limite de jogadas");
+}
+// supabase/functions/_shared/server/parse.ts
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const badRequest = () => new ApiError("BAD_REQUEST", "Pedido inválido. Atualize a página e tente de novo.");
+function object(x) {
+	if (typeof x !== "object" || x === null || Array.isArray(x)) throw badRequest();
+	return x;
+}
+function text(x) {
+	if (typeof x !== "string" || x.length > 200) throw badRequest();
+	return x;
+}
+function uuid(x) {
+	if (typeof x !== "string" || !UUID.test(x)) throw badRequest();
+	return x;
+}
+const seatId = (x) => typeof x === "string" && isBotId(x) ? x : uuid(x);
+function integer(x, min, max) {
+	if (!Number.isInteger(x) || x < min || x > max) throw badRequest();
+	return x;
+}
+function list(x, max, item) {
+	if (!Array.isArray(x) || x.length > max) throw badRequest();
+	return x.map(item);
+}
+function oneOf(x, options) {
+	if (!options.includes(x)) throw badRequest();
+	return x;
+}
+const card = (x) => integer(x, 0, 103);
+const cards = (x) => list(x, 104, card);
+const side = (x) => x === void 0 ? {} : { side: oneOf(x, ["low", "high"]) };
+function parseAction(x) {
+	const a = object(x);
+	switch (a.type) {
+		case "draw": return {
+			type: "draw",
+			from: oneOf(a.from, ["stock", "discard"])
+		};
+		case "meld": return {
+			type: "meld",
+			melds: list(a.melds, 40, (m) => {
+				const meld = object(m);
+				return {
+					cards: cards(meld.cards),
+					...side(meld.side)
+				};
+			})
+		};
+		case "extend": return {
+			type: "extend",
+			meldId: text(a.meldId),
+			cards: cards(a.cards),
+			...side(a.side)
+		};
+		case "discard": return {
+			type: "discard",
+			card: card(a.card)
+		};
+		case "next_round": return { type: "next_round" };
+	}
+	throw badRequest();
+}
+/** Reconstrói o comando só com campos conhecidos. O nome vem da sessão, nunca do pedido. */
+function parseCommand(x, name) {
+	const cmd = object(x);
+	switch (cmd.type) {
+		case "join": return {
+			type: "join",
+			name
+		};
+		case "leave":
+		case "shuffle":
+		case "fill_bots":
+		case "clear_bots":
+		case "start":
+		case "annul": return { type: cmd.type };
+		case "arrange": return {
+			type: "arrange",
+			seats: list(cmd.seats, 4, (s) => s === null ? null : seatId(s))
+		};
+		case "replace": return {
+			type: "replace",
+			seat: integer(cmd.seat, 0, 3)
+		};
+		case "play": return {
+			type: "play",
+			action: parseAction(cmd.action)
+		};
+	}
+	throw badRequest();
+}
+// supabase/functions/_shared/game/view.ts
+/** Monta a visão campo a campo, para que nada novo no estado vaze sem querer. */
+function viewFor(m, seat) {
+	const r = m.round;
+	return {
+		scores: m.scores,
+		roundNumber: m.roundNumber,
+		status: m.status,
+		winner: m.winner,
+		history: m.history,
+		lastMove: m.lastMove,
+		turn: r.turn,
+		phase: r.phase,
+		melds: r.melds,
+		discard: r.discard,
+		mortosTaken: r.mortosTaken,
+		vulnerable: r.vulnerable,
+		opened: r.opened,
+		wentOut: r.wentOut,
+		finalDiscardTurn: r.finalDiscardTurn,
+		stockCount: r.stock.length,
+		mortosCount: r.mortos.length,
+		handCounts: r.hands.map((h) => h.length),
+		hand: seat === null ? null : r.hands[seat],
+		soleDiscard: seat === r.turn ? r.soleDiscard : null
 	};
 }
 // supabase/functions/_shared/server/store.ts
@@ -841,7 +999,8 @@ const TABLE_MESSAGES = {
 	NO_MATCH: "Não há partida em andamento.",
 	SEATS_NOT_READY: "Para começar, os quatro lugares precisam estar ocupados por quem está presente.",
 	NOBODY_WAITING: "Não há ninguém presente na fila.",
-	BAD_SEATS: "Essa arrumação de lugares não é válida."
+	BAD_SEATS: "Essa arrumação de lugares não é válida.",
+	NO_EMPTY_SEAT: "Todos os lugares já estão ocupados."
 };
 const tableError = (code) => new ApiError(code, TABLE_MESSAGES[code], code === "NOT_MEMBER" ? 403 : 409);
 async function loadTable(sql, id, lock = false) {
@@ -884,7 +1043,8 @@ function toView(id, { state: t, version }, playerId, ctx) {
 		members: Object.entries(t.members).map(([memberId, name]) => ({
 			id: memberId,
 			name,
-			online: ctx.presence.get(memberId)?.online ?? false
+			bot: isBotId(memberId),
+			online: isBotId(memberId) || (ctx.presence.get(memberId)?.online ?? false)
 		})),
 		seats: t.seats,
 		queue: t.queue,
@@ -945,8 +1105,10 @@ async function runCommand(db, input, actor, now, rnd) {
 			view: toView(tableId, row, actor.playerId, ctx),
 			changed: null
 		};
+		const advanced = runBots(res.table, ctx);
+		if (!advanced.ok) throw tableError(advanced.error);
 		const next = {
-			state: res.table,
+			state: advanced.table,
 			version: row.version + 1
 		};
 		await sql.query("update public.buraco_tables set state = $2, version = $3, updated_at = $4 where id = $1", [
@@ -963,7 +1125,8 @@ async function runCommand(db, input, actor, now, rnd) {
 			cmd,
 			now
 		]);
-		if (res.ended) await recordMatch(sql, tableId, row.state, res.table, res.ended, now);
+		const ended = advanced.ended ?? res.ended;
+		if (ended) await recordMatch(sql, tableId, row.state, next.state, ended, now);
 		if (cmd.type === "leave") {
 			await sql.query("delete from public.buraco_table_members where table_id = $1 and player_id = $2", [tableId, actor.playerId]);
 			return {
@@ -987,12 +1150,15 @@ async function recordMatch(sql, tableId, before, after, status, now) {
 		b,
 		now
 	]);
-	for (const [seat, playerId] of before.seats.entries()) await sql.query("insert into public.buraco_match_players (match_id, player_id, team, won) values ($1, $2, $3, $4)", [
-		id,
-		playerId,
-		seat % 2,
-		result?.winners.includes(playerId) ?? false
-	]);
+	for (const [seat, playerId] of before.seats.entries()) {
+		if (isBotId(playerId)) continue;
+		await sql.query("insert into public.buraco_match_players (match_id, player_id, team, won) values ($1, $2, $3, $4)", [
+			id,
+			playerId,
+			seat % 2,
+			result?.winners.includes(playerId) ?? false
+		]);
+	}
 }
 async function ranking(db) {
 	return (await db.query(`select p.id as "playerId", p.name,

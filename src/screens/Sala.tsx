@@ -16,6 +16,7 @@ export function Sala({ table, view, me }: { table: TableHook; view: TableView; m
   const member = (id: string) => view.members.find((m) => m.id === id)
   const ownerName = member(view.ownerId)?.name
   const seated = view.seats.filter((id) => id !== null)
+  const bots = seated.filter((id) => member(id!)?.bot)
   const absent = seated.map((id) => member(id)!).filter((m) => !m.online)
   const ready = seated.length === 4 && absent.length === 0
   const nextWaiting = view.queue.map((id) => member(id)!).find((m) => m.online)
@@ -53,10 +54,11 @@ export function Sala({ table, view, me }: { table: TableHook; view: TableView; m
     const id = idAt(spot)
     const m = id ? member(id) : null
     return (
-      <button type="button" className={`person ${m ? '' : 'empty'} ${m && !m.online ? 'away' : ''} ${isPicked(spot) ? 'picked' : ''}`}
+      <button type="button" className={`person ${m ? '' : 'empty'} ${m?.bot ? 'bot' : ''} ${m && !m.online ? 'away' : ''} ${isPicked(spot) ? 'picked' : ''}`}
         onClick={() => tap(spot)} disabled={!isOwner} aria-pressed={isPicked(spot)}>
         {m ? m.name : 'Lugar vago'}
         {m && !m.online && <small>ausente</small>}
+        {m?.bot && <small>joga sozinho</small>}
         {m && id === view.ownerId && <small>dono da mesa</small>}
       </button>
     )
@@ -89,6 +91,14 @@ export function Sala({ table, view, me }: { table: TableHook; view: TableView; m
 
       {isOwner ? (
         <>
+          <div className="row bot-controls">
+            <button onClick={() => void table.send({ type: 'fill_bots' })} disabled={table.busy || seated.length === 4}>
+              Completar com robôs
+            </button>
+            {bots.length > 0 && <button onClick={() => { setPicked(null); void table.send({ type: 'clear_bots' }) }} disabled={table.busy}>
+              Remover robôs
+            </button>}
+          </div>
           <p className="note">
             {picked ? 'Agora toque em quem vai trocar com essa pessoa.' : 'Para mudar as duplas, toque em duas pessoas e elas trocam de lugar.'}
           </p>

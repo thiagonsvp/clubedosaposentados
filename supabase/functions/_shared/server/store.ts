@@ -4,7 +4,7 @@ import { type MatchView, viewFor } from '../game/view.ts'
 import type { Seats } from '../table/rotation.ts'
 import {
   applyTable, canAnnul, type Ctx, effectiveOwner, type MatchResult, newTable, type TableCommand, type TableError,
-  type TableState,
+  type TableState, isBotId, runBots,
 } from '../table/table.ts'
 import { ApiError } from './auth.ts'
 import type { Db, Sql } from './db.ts'
@@ -17,7 +17,7 @@ export interface TableView {
   phase: 'lobby' | 'playing'
   ownerId: string
   mySeat: Seat | null
-  members: { id: string; name: string; online: boolean }[]
+  members: { id: string; name: string; online: boolean; bot: boolean }[]
   seats: Seats
   queue: string[]
   lastResult: MatchResult | null
@@ -48,6 +48,7 @@ const TABLE_MESSAGES: Record<TableError, string> = {
   SEATS_NOT_READY: 'Para começar, os quatro lugares precisam estar ocupados por quem está presente.',
   NOBODY_WAITING: 'Não há ninguém presente na fila.',
   BAD_SEATS: 'Essa arrumação de lugares não é válida.',
+  NO_EMPTY_SEAT: 'Todos os lugares já estão ocupados.',
 }
 const tableError = (code: TableError) => new ApiError(code, TABLE_MESSAGES[code], code === 'NOT_MEMBER' ? 403 : 409)
 
@@ -93,7 +94,7 @@ function toView(id: string, { state: t, version }: Row, playerId: string, ctx: C
     ownerId: effectiveOwner(t, ctx),
     mySeat,
     members: Object.entries(t.members).map(([memberId, name]) => ({
-      id: memberId, name, online: ctx.presence.get(memberId)?.online ?? false,
+      id: memberId, name, bot: isBotId(memberId), online: isBotId(memberId) || (ctx.presence.get(memberId)?.online ?? false),
     })),
     seats: t.seats,
     queue: t.queue,
@@ -158,14 +159,17 @@ export async function runCommand(db: Db, input: CommandInput, actor: Actor, now:
     const res = applyTable(row.state, actor.playerId, cmd, ctx)
     if (!res.ok) throw tableError(res.error)
     if (res.table === row.state) return { view: toView(tableId, row, actor.playerId, ctx), changed: null }
+    const advanced = runBots(res.table, ctx)
+    if (!advanced.ok) throw tableError(advanced.error)
 
-    const next: Row = { state: res.table, version: row.version + 1 }
+    const next: Row = { state: advanced.table, version: row.version + 1 }
     await sql.query('update public.buraco_tables set state = $2, version = $3, updated_at = $4 where id = $1',
       [tableId, next.state, next.version, now])
     await sql.query(
       'insert into public.buraco_moves (table_id, player_id, request_id, version, command, created_at) values ($1, $2, $3, $4, $5, $6)',
       [tableId, actor.playerId, input.requestId, next.version, cmd, now])
-    if (res.ended) await recordMatch(sql, tableId, row.state, res.table, res.ended, now)
+    const ended = advanced.ended ?? res.ended
+    if (ended) await recordMatch(sql, tableId, row.state, next.state, ended, now)
     if (cmd.type === 'leave') {
       await sql.query('delete from public.buraco_table_members where table_id = $1 and player_id = $2', [tableId, actor.playerId])
       return { view: null, changed: next.version }
@@ -183,6 +187,7 @@ async function recordMatch(
     'insert into public.buraco_matches (table_id, status, score_a, score_b, ended_at) values ($1, $2, $3, $4, $5) returning id',
     [tableId, status, a, b, now])
   for (const [seat, playerId] of before.seats.entries()) {
+    if (isBotId(playerId)) continue
     await sql.query('insert into public.buraco_match_players (match_id, player_id, team, won) values ($1, $2, $3, $4)',
       [id, playerId, seat % 2, result?.winners.includes(playerId!) ?? false])
   }

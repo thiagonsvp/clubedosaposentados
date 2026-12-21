@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { buildMeld, type Meld } from '../supabase/functions/_shared/game/melds.ts'
+import { chooseBotAction } from '../supabase/functions/_shared/game/bot.ts'
 import {
-  applyTable, type Ctx, effectiveOwner, newTable, type Presence, type TableCommand, type TableState,
+  applyTable, type Ctx, effectiveOwner, newTable, runBots, type Presence, type TableCommand, type TableState,
 } from '../supabase/functions/_shared/table/table.ts'
 import { c, cs, seeded } from './helpers.ts'
 
@@ -65,6 +66,45 @@ describe('entrar', () => {
 })
 
 describe('sala', () => {
+  test('uma pessoa completa com três robôs e pode começar', () => {
+    const filled = run(newTable('a', 'A'), 'a', { type: 'fill_bots' }).table
+    expect(filled.seats).toEqual(['a', 'bot:1', 'bot:2', 'bot:3'])
+    expect(err(filled, 'a', { type: 'fill_bots' })).toBe('NO_EMPTY_SEAT')
+    const started = run(filled, 'a', { type: 'start' }).table
+    expect(started.match?.status).toBe('playing')
+    const afterBots = runBots(started, ctx())
+    expect(afterBots.ok).toBe(true)
+    if (afterBots.ok && afterBots.table.match?.status === 'playing') expect(afterBots.table.match.round.turn).toBe(0)
+    expect(err(started, 'a', { type: 'clear_bots' })).toBe('MATCH_RUNNING')
+  })
+  test('uma partida solo completa avança sem travar nos turnos dos robôs', () => {
+    const gameCtx = { ...ctx(), rnd: seeded(42) }
+    const filled = run(newTable('a', 'A'), 'a', { type: 'fill_bots' }, gameCtx).table
+    let table = run(filled, 'a', { type: 'start' }, gameCtx).table
+    for (let move = 0; move < 5000 && table.phase === 'playing'; move++) {
+      const advanced = runBots(table, gameCtx)
+      if (!advanced.ok) throw new Error(advanced.error)
+      table = advanced.table
+      if (!table.match || table.phase !== 'playing') break
+      const action = table.match.status === 'round_over'
+        ? { type: 'next_round' } as const
+        : chooseBotAction(table.match, 0)
+      table = run(table, 'a', { type: 'play', action }, gameCtx).table
+    }
+    expect(table.phase).toBe('lobby')
+    expect(table.lastResult?.history.length).toBeGreaterThan(0)
+  }, 30_000)
+  test('robôs saem sem ir para a fila quando um convidado assume o lugar', () => {
+    const filled = run(newTable('a', 'A'), 'a', { type: 'fill_bots' }).table
+    const withGuest = run(filled, 'e', { type: 'join', name: 'E' }).table
+    expect(withGuest.queue).toEqual(['e'])
+    const arranged = run(withGuest, 'a', { type: 'arrange', seats: ['a', 'e', 'bot:2', 'bot:3'] }).table
+    expect(arranged.queue).toEqual([])
+    expect(arranged.members['bot:1']).toBeUndefined()
+    const cleared = run(arranged, 'a', { type: 'clear_bots' }).table
+    expect(cleared.seats).toEqual(['a', 'e', null, null])
+    expect(Object.keys(cleared.members).sort()).toEqual(['a', 'e'])
+  })
   test('iniciar exige dono e quatro presentes', () => {
     expect(err(withPlayers('abc'), 'a', { type: 'start' })).toBe('SEATS_NOT_READY')
     expect(err(withPlayers('abcd'), 'b', { type: 'start' })).toBe('NOT_OWNER')
