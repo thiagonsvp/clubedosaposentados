@@ -406,32 +406,14 @@ function scoreRound(r) {
 	return [score(0), score(1)];
 }
 // supabase/functions/_shared/game/bot.ts
-/** Escolhe somente ações que a mesma regra dos jogadores aceita. */
+/** O robô avalia jogadas reais pelas mesmas regras usadas para uma pessoa. */
 function chooseBotAction(match, seat) {
 	const round = match.round;
+	if (round.phase === "draw") return chooseDraw(round, seat);
+	const play = bestPlay(round, seat);
+	if (play) return play;
 	const hand = round.hands[seat];
-	if (round.phase === "draw") {
-		if (round.stock.length === 0) return {
-			type: "draw",
-			from: "discard"
-		};
-		const top = round.discard.at(-1);
-		if (top !== void 0 && round.discard.length <= 5) {
-			const nearby = hand.filter((card) => suitOf(card) === suitOf(top) && Math.abs(rankOf(card) - rankOf(top)) <= 2);
-			const extendsMeld = round.melds[teamOf(seat)].some((meld) => typeof buildMeld(meld.id, [...meld.cards, top]) !== "string");
-			if (nearby.length >= 2 || extendsMeld) return {
-				type: "draw",
-				from: "discard"
-			};
-		}
-		return {
-			type: "draw",
-			from: "stock"
-		};
-	}
-	for (const action of meldCandidates(match, seat)) if (applyAction(round, seat, action).ok) return action;
-	const usefulness = (card) => rankOf(card) === 2 ? 99 : hand.filter((other) => other !== card && suitOf(other) === suitOf(card) && Math.abs(rankOf(other) - rankOf(card)) <= 2).length;
-	const discards = [...hand].sort((a, b) => usefulness(a) - usefulness(b) || valueOf(a) - valueOf(b));
+	const discards = [...hand].sort((a, b) => keepValue(a, hand, round, seat) - keepValue(b, hand, round, seat));
 	for (const card of discards) {
 		const action = {
 			type: "discard",
@@ -441,52 +423,153 @@ function chooseBotAction(match, seat) {
 	}
 	throw new Error("Robô sem descarte válido");
 }
-function* meldCandidates(match, seat) {
-	const round = match.round;
-	const hand = round.hands[seat];
+function chooseDraw(round, seat) {
+	if (round.stock.length === 0) return {
+		type: "draw",
+		from: "discard"
+	};
+	const top = round.discard.at(-1);
+	if (top === void 0) return {
+		type: "draw",
+		from: "stock"
+	};
 	const team = teamOf(seat);
-	for (const meld of round.melds[team]) for (const card of hand) if (typeof buildMeld(meld.id, [...meld.cards, card]) !== "string") yield {
-		type: "extend",
-		meldId: meld.id,
-		cards: [card]
+	const hand = round.hands[seat];
+	if (round.melds[team].some((meld) => typeof buildMeld(meld.id, [...meld.cards, top]) !== "string")) return {
+		type: "draw",
+		from: "discard"
 	};
-	const runs = [];
-	for (const suit of "SHDC") {
-		const own = hand.filter((card) => suitOf(card) === suit);
-		for (let low = 1; low <= 12; low++) {
-			const run = [];
-			for (let rank = low; rank <= 14; rank++) {
-				const card = own.find((candidate) => rankOf(candidate) === (rank === 14 ? 1 : rank) && !run.includes(candidate));
-				if (card === void 0) break;
-				run.push(card);
-			}
-			if (run.length >= 3) runs.push(run);
-		}
-	}
-	runs.sort((a, b) => b.length - a.length);
-	const disjoint = [];
-	for (const run of runs) if (disjoint.every((other) => run.every((card) => !other.includes(card)))) disjoint.push(run);
-	if (disjoint.length > 1) yield {
-		type: "meld",
-		melds: disjoint.map((cards) => ({ cards }))
-	};
-	for (const run of runs) yield {
-		type: "meld",
-		melds: [{ cards: run }]
-	};
-	const wild = hand.find((card) => rankOf(card) === 2);
-	if (wild !== void 0 && hand.length <= 8) for (const first of hand) for (const second of hand) {
-		if (first >= second || first === wild || second === wild || suitOf(first) !== suitOf(second)) continue;
-		const cards = [
-			first,
-			second,
-			wild
-		];
-		if (typeof buildMeld("bot", cards) !== "string") yield {
-			type: "meld",
-			melds: [{ cards }]
+	const taken = applyAction(round, seat, {
+		type: "draw",
+		from: "discard"
+	});
+	if (taken.ok) {
+		if (meldActions(taken.round.hands[seat]).some((action) => action.melds.some((meld) => meld.cards.includes(top)) && applyAction(taken.round, seat, action).ok)) return {
+			type: "draw",
+			from: "discard"
 		};
 	}
+	const useful = round.discard.filter((card) => keepValue(card, [...hand, ...round.discard], round, seat) >= 20).length;
+	return round.discard.length >= 3 && useful >= Math.ceil(round.discard.length / 2) ? {
+		type: "draw",
+		from: "discard"
+	} : {
+		type: "draw",
+		from: "stock"
+	};
+}
+function bestPlay(round, seat) {
+	const hand = round.hands[seat];
+	const team = teamOf(seat);
+	let best = null;
+	let bestValue = 0;
+	const tryAction = (action) => {
+		const result = applyAction(round, seat, action);
+		if (!result.ok) return;
+		const used = action.type === "extend" ? action.cards : action.type === "meld" ? action.melds.flatMap((m) => m.cards) : [];
+		const before = round.melds[team];
+		const after = result.round.melds[team];
+		const bonus = after.reduce((n, m) => n + meldBonus(m), 0) - before.reduce((n, m) => n + meldBonus(m), 0);
+		const clean = after.filter(isCleanCanasta).length - before.filter(isCleanCanasta).length;
+		const wilds = used.filter((card) => rankOf(card) === 2).length;
+		const value = used.reduce((n, card) => n + valueOf(card) + 4, 0) + bonus + clean * 100 - (bonus === 0 ? wilds * 25 : 0) + (result.round.mortosTaken[team] > round.mortosTaken[team] ? 250 : 0) + (result.round.wentOut !== null ? 500 : 0);
+		if (value > bestValue) {
+			best = action;
+			bestValue = value;
+		}
+	};
+	for (const meld of round.melds[team]) {
+		const compatible = hand.filter((card) => rankOf(card) === 2 || suitOf(card) === meld.suit);
+		for (const card of compatible) tryAction({
+			type: "extend",
+			meldId: meld.id,
+			cards: [card]
+		});
+		for (let i = 0; i < compatible.length; i++) for (let j = i + 1; j < compatible.length; j++) tryAction({
+			type: "extend",
+			meldId: meld.id,
+			cards: [compatible[i], compatible[j]]
+		});
+	}
+	const melds = meldActions(hand);
+	for (const action of melds) tryAction(action);
+	if (round.vulnerable[team] && !round.opened[team]) {
+		const candidates = [..."SHDC"].flatMap((suit) => melds.filter((action) => action.melds[0].cards.some((card) => rankOf(card) !== 2 && suitOf(card) === suit)).sort((a, b) => meldWorth(b.melds[0].cards) - meldWorth(a.melds[0].cards)).slice(0, 7));
+		for (let i = 0; i < candidates.length; i++) for (let j = i + 1; j < candidates.length; j++) {
+			const first = candidates[i].melds[0];
+			const second = candidates[j].melds[0];
+			if (!disjoint(first.cards, second.cards)) continue;
+			const pair = [first, second];
+			if (pair.flatMap((m) => m.cards).reduce((n, card) => n + valueOf(card), 0) >= 75) tryAction({
+				type: "meld",
+				melds: pair
+			});
+			else for (let k = j + 1; k < candidates.length; k++) {
+				const third = candidates[k].melds[0];
+				if (disjoint(first.cards, third.cards) && disjoint(second.cards, third.cards)) tryAction({
+					type: "meld",
+					melds: [...pair, third]
+				});
+			}
+		}
+	}
+	return best;
+}
+function meldWorth(cards) {
+	return cards.reduce((n, card) => n + valueOf(card), 0) + cards.length * 4;
+}
+function disjoint(a, b) {
+	return a.every((card) => !b.includes(card));
+}
+/** Sequências de três ou mais cartas, inclusive uma falta coberta por um 2. */
+function meldActions(hand) {
+	const actions = [];
+	const seen = /* @__PURE__ */ new Set();
+	const wilds = hand.filter((card) => rankOf(card) === 2);
+	for (const suit of "SHDC") for (let low = 1; low <= 12; low++) for (let high = low + 2; high <= 14; high++) {
+		const cards = [];
+		let missing = 0;
+		for (let position = low; position <= high; position++) {
+			const rank = position === 14 ? 1 : position;
+			const card = hand.find((candidate) => suitOf(candidate) === suit && rankOf(candidate) === rank && !cards.includes(candidate));
+			if (card === void 0) missing++;
+			else cards.push(card);
+			if (missing > 1) break;
+		}
+		if (missing > 1) continue;
+		if (missing === 1) {
+			const wild = wilds.find((card) => !cards.includes(card));
+			if (wild === void 0) continue;
+			cards.push(wild);
+		}
+		if (typeof buildMeld("bot", cards) === "string") continue;
+		const key = [...cards].sort((a, b) => a - b).join(",");
+		if (seen.has(key)) continue;
+		seen.add(key);
+		actions.push({
+			type: "meld",
+			melds: [{ cards }]
+		});
+	}
+	return actions;
+}
+function distance(a, b) {
+	return Math.min(Math.abs(a - b), Math.abs((a === 1 ? 14 : a) - b), Math.abs(a - (b === 1 ? 14 : b)));
+}
+function keepValue(card, hand, round, seat) {
+	if (rankOf(card) === 2) return 100;
+	const team = teamOf(seat);
+	const ownMelds = round.melds[team];
+	const enemyMelds = round.melds[1 - team];
+	let value = -valueOf(card) / 3;
+	for (const other of hand) {
+		if (other === card || suitOf(other) !== suitOf(card)) continue;
+		const gap = distance(rankOf(card), rankOf(other));
+		value += gap === 1 ? 18 : gap === 2 ? 8 : 0;
+	}
+	if (ownMelds.some((meld) => typeof buildMeld(meld.id, [...meld.cards, card]) !== "string")) value += 35;
+	if (enemyMelds.some((meld) => typeof buildMeld(meld.id, [...meld.cards, card]) !== "string")) value += 24;
+	return value;
 }
 const VULNERABLE_SCORE = 1500;
 const SUIT_SYMBOL = {
@@ -521,16 +604,19 @@ function newMatch(rnd) {
 		status: "playing",
 		winner: null,
 		history: [],
-		lastMove: null
+		lastMove: null,
+		recentMoves: []
 	};
 }
 /** Descrição pública: nunca diz qual carta veio do monte ou do morto. */
 function describe(before, after, seat, a) {
 	const team = teamOf(seat);
 	let text;
-	if (a.type === "draw") text = a.from === "stock" ? "comprou do monte" : `pegou o lixo (${before.discard.length})`;
-	else if (a.type === "meld") text = a.melds.length === 1 ? "baixou um jogo" : `baixou ${a.melds.length} jogos`;
-	else if (a.type === "extend") text = `aumentou um jogo com ${a.cards.map(cardLabel).join(" ")}`;
+	if (a.type === "draw") text = a.from === "stock" ? "comprou do monte" : `pegou o lixo (${before.discard.length} ${before.discard.length === 1 ? "carta" : "cartas"}, topo ${cardLabel(before.discard.at(-1))})`;
+	else if (a.type === "meld") {
+		const cards = a.melds.map((meld) => meld.cards.map(cardLabel).join(" ")).join(" · ");
+		text = `${a.melds.length === 1 ? "baixou um jogo" : `baixou ${a.melds.length} jogos`}: ${cards}`;
+	} else if (a.type === "extend") text = `aumentou um jogo com ${a.cards.map(cardLabel).join(" ")}`;
 	else text = `descartou ${cardLabel(a.card)}`;
 	if (after.wentOut !== null) text += " e bateu";
 	else if (after.mortosTaken[team] > before.mortosTaken[team]) text += " e pegou o morto";
@@ -553,19 +639,22 @@ function applyMatch(m, seat, a, rnd) {
 				roundNumber: m.roundNumber + 1,
 				round,
 				status: "playing",
-				lastMove: null
+				lastMove: null,
+				recentMoves: []
 			}
 		};
 	}
 	const res = applyAction(m.round, seat, a);
 	if (!res.ok) return res;
+	const lastMove = {
+		seat,
+		text: describe(m.round, res.round, seat, a)
+	};
 	const match = {
 		...m,
 		round: res.round,
-		lastMove: {
-			seat,
-			text: describe(m.round, res.round, seat, a)
-		}
+		lastMove,
+		recentMoves: [...m.recentMoves ?? [], lastMove].slice(-20)
 	};
 	if (res.round.phase !== "over") return {
 		ok: true,
@@ -618,6 +707,7 @@ function rotate(seats, winner, queue, online, rnd) {
 		draw: null
 	};
 }
+const BOT_STEP_MS = 1200;
 const isBotId = (id) => id !== null && /^bot:[1-9]\d*$/.test(id);
 function newTable(ownerId, name) {
 	return {
@@ -632,7 +722,8 @@ function newTable(ownerId, name) {
 		queue: [],
 		phase: "lobby",
 		match: null,
-		lastResult: null
+		lastResult: null,
+		botReadyAt: null
 	};
 }
 function ownerIsAway(t, ctx) {
@@ -695,10 +786,24 @@ function applyTable(t, actor, cmd, ctx) {
 		return done({
 			phase: "lobby",
 			match: null,
-			lastResult: null
+			lastResult: null,
+			botReadyAt: null
 		}, "annulled");
 	}
 	if (cmd.type === "play") return play(t, actor, cmd.action, ctx);
+	if (cmd.type === "bot_step") {
+		if (!t.match || t.match.status !== "playing") return {
+			ok: true,
+			table: t
+		};
+		const seat = t.match.round.turn;
+		const botId = t.seats[seat];
+		if (!isBotId(botId) || ctx.now < (t.botReadyAt ?? 0)) return {
+			ok: true,
+			table: t
+		};
+		return play(t, botId, chooseBotAction(t.match, seat), ctx);
+	}
 	if (t.phase === "playing") return fail("MATCH_RUNNING");
 	if (actor !== effectiveOwner(t, ctx)) return fail("NOT_OWNER");
 	const ownerId = actor;
@@ -757,14 +862,17 @@ function applyTable(t, actor, cmd, ctx) {
 				seats: t.seats.map((id) => isBotId(id) ? null : id),
 				queue: t.queue.filter((id) => !isBotId(id))
 			});
-		case "start":
+		case "start": {
 			if (!t.seats.every((id) => id !== null && (isBotId(id) || ctx.presence.get(id)?.online))) return fail("SEATS_NOT_READY");
+			const match = newMatch(ctx.rnd);
 			return done({
 				ownerId,
 				phase: "playing",
-				match: newMatch(ctx.rnd),
-				lastResult: null
+				match,
+				lastResult: null,
+				botReadyAt: botDue(t.seats, match, ctx.now)
 			});
+		}
 	}
 }
 function join(t, actor, name) {
@@ -814,7 +922,8 @@ function play(t, actor, action, ctx) {
 		ok: true,
 		table: {
 			...t,
-			match
+			match,
+			botReadyAt: botDue(t.seats, match, ctx.now)
 		}
 	};
 	const winner = match.winner;
@@ -831,6 +940,7 @@ function play(t, actor, action, ctx) {
 			...t,
 			phase: "lobby",
 			match: null,
+			botReadyAt: null,
 			members,
 			seats: next.seats,
 			queue,
@@ -845,30 +955,8 @@ function play(t, actor, action, ctx) {
 		}
 	};
 }
-/** Resolve no servidor as vezes consecutivas dos robôs antes de responder ao jogador. */
-function runBots(t, ctx) {
-	let table = t;
-	for (let step = 0; step < 250; step++) {
-		if (!table.match || table.match.status !== "playing") return {
-			ok: true,
-			table
-		};
-		const seat = table.match.round.turn;
-		const botId = table.seats[seat];
-		if (!isBotId(botId)) return {
-			ok: true,
-			table
-		};
-		const action = chooseBotAction(table.match, seat);
-		const result = applyTable(table, botId, {
-			type: "play",
-			action
-		}, ctx);
-		if (!result.ok) throw new Error(`Jogada inválida do robô: ${result.error}`);
-		table = result.table;
-		if (result.ended) return result;
-	}
-	throw new Error("Robôs excederam o limite de jogadas");
+function botDue(seats, match, now) {
+	return match.status === "playing" && isBotId(seats[match.round.turn]) ? now + BOT_STEP_MS : null;
 }
 // supabase/functions/_shared/server/parse.ts
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -944,6 +1032,7 @@ function parseCommand(x, name) {
 		case "shuffle":
 		case "fill_bots":
 		case "clear_bots":
+		case "bot_step":
 		case "start":
 		case "annul": return { type: cmd.type };
 		case "arrange": return {
@@ -972,6 +1061,7 @@ function viewFor(m, seat) {
 		winner: m.winner,
 		history: m.history,
 		lastMove: m.lastMove,
+		recentMoves: m.recentMoves ?? [],
 		turn: r.turn,
 		phase: r.phase,
 		melds: r.melds,
@@ -1050,7 +1140,9 @@ function toView(id, { state: t, version }, playerId, ctx) {
 		queue: t.queue,
 		lastResult: t.lastResult,
 		match: t.match && viewFor(t.match, mySeat),
-		canAnnul: canAnnul(t, playerId, ctx)
+		canAnnul: canAnnul(t, playerId, ctx),
+		botReadyAt: t.botReadyAt ?? null,
+		serverNow: ctx.now
 	};
 }
 async function createTable(db, actor, now) {
@@ -1080,7 +1172,7 @@ async function runCommand(db, input, actor, now, rnd) {
 	const { tableId, cmd } = input;
 	return db.tx(async (sql) => {
 		const row = await loadTable(sql, tableId, true);
-		const free = cmd.type === "join" || cmd.type === "leave";
+		const free = cmd.type === "join" || cmd.type === "leave" || cmd.type === "bot_step";
 		const [repeated] = await sql.query("select 1 from public.buraco_moves where request_id = $1 and table_id = $2 and player_id = $3", [
 			input.requestId,
 			tableId,
@@ -1105,10 +1197,8 @@ async function runCommand(db, input, actor, now, rnd) {
 			view: toView(tableId, row, actor.playerId, ctx),
 			changed: null
 		};
-		const advanced = runBots(res.table, ctx);
-		if (!advanced.ok) throw tableError(advanced.error);
 		const next = {
-			state: advanced.table,
+			state: res.table,
 			version: row.version + 1
 		};
 		await sql.query("update public.buraco_tables set state = $2, version = $3, updated_at = $4 where id = $1", [
@@ -1125,8 +1215,7 @@ async function runCommand(db, input, actor, now, rnd) {
 			cmd,
 			now
 		]);
-		const ended = advanced.ended ?? res.ended;
-		if (ended) await recordMatch(sql, tableId, row.state, next.state, ended, now);
+		if (res.ended) await recordMatch(sql, tableId, row.state, next.state, res.ended, now);
 		if (cmd.type === "leave") {
 			await sql.query("delete from public.buraco_table_members where table_id = $1 and player_id = $2", [tableId, actor.playerId]);
 			return {

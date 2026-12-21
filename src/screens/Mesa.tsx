@@ -17,7 +17,7 @@ import { useGameSounds } from '../useGameSounds.ts'
 import type { TableHook } from '../useTable.ts'
 import { ResumoRodada } from './ResumoRodada.tsx'
 
-type Panel = 'discard' | 'menu' | 'rules' | 'appearance' | 'annul' | null
+type Panel = 'discard' | 'menu' | 'rules' | 'appearance' | 'moves' | 'annul' | null
 type TableTheme = 'classic' | 'ocean' | 'wine'
 type DeckTheme = 'red' | 'blue' | 'gold'
 const TABLE_THEMES: { id: TableTheme; label: string }[] = [
@@ -194,7 +194,8 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
       <div className="status" aria-live="polite">
         {error && <p className="error" role="alert">{error}</p>}
         <p className={myTurn ? 'mine' : ''}>{prompt}</p>
-        {lastMove && <small>{lastMove}</small>}
+        {lastMove && <div className="move-line"><strong>{lastMove}</strong>
+          <button className="link" onClick={() => setPanel('moves')}>Jogadas</button></div>}
       </div>
 
       {me === null ? (
@@ -251,6 +252,10 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
         <DiscardSheet cards={match.discard} canTake={canTakeDiscard} busy={busy} onTake={() => draw('discard')} onClose={() => setPanel(null)} />
       )}
       {panel === 'rules' && <Sheet title="Regras da mesa" onClose={() => setPanel(null)}><Regras /></Sheet>}
+      {panel === 'moves' && <Sheet title="Jogadas recentes" onClose={() => setPanel(null)}>
+        <ol className="move-list">{[...match.recentMoves].reverse().map((move, index) =>
+          <li key={index}><strong>{move.seat === me ? 'Você' : nameOf(move.seat)}</strong> {move.text}</li>)}</ol>
+      </Sheet>}
       {panel === 'menu' && (
         <Sheet title="Menu" onClose={() => setPanel(null)}>
           <div className="menu">

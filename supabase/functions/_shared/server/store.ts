@@ -4,7 +4,7 @@ import { type MatchView, viewFor } from '../game/view.ts'
 import type { Seats } from '../table/rotation.ts'
 import {
   applyTable, canAnnul, type Ctx, effectiveOwner, type MatchResult, newTable, type TableCommand, type TableError,
-  type TableState, isBotId, runBots,
+  type TableState, isBotId,
 } from '../table/table.ts'
 import { ApiError } from './auth.ts'
 import type { Db, Sql } from './db.ts'
@@ -23,6 +23,8 @@ export interface TableView {
   lastResult: MatchResult | null
   match: MatchView | null
   canAnnul: boolean
+  botReadyAt: number | null
+  serverNow: number
 }
 
 export interface RankingRow {
@@ -101,6 +103,8 @@ function toView(id: string, { state: t, version }: Row, playerId: string, ctx: C
     lastResult: t.lastResult,
     match: t.match && viewFor(t.match, mySeat),
     canAnnul: canAnnul(t, playerId, ctx),
+    botReadyAt: t.botReadyAt ?? null,
+    serverNow: ctx.now,
   }
 }
 
@@ -143,7 +147,7 @@ export async function runCommand(db: Db, input: CommandInput, actor: Actor, now:
   return db.tx(async (sql) => {
     // A trava na mesa põe os comandos em fila; tudo abaixo vê o resultado do anterior.
     const row = await loadTable(sql, tableId, true)
-    const free = cmd.type === 'join' || cmd.type === 'leave'
+    const free = cmd.type === 'join' || cmd.type === 'leave' || cmd.type === 'bot_step'
     const [repeated] = await sql.query('select 1 from public.buraco_moves where request_id = $1 and table_id = $2 and player_id = $3',
       [input.requestId, tableId, actor.playerId])
     const isMember = Object.hasOwn(row.state.members, actor.playerId)
@@ -159,17 +163,13 @@ export async function runCommand(db: Db, input: CommandInput, actor: Actor, now:
     const res = applyTable(row.state, actor.playerId, cmd, ctx)
     if (!res.ok) throw tableError(res.error)
     if (res.table === row.state) return { view: toView(tableId, row, actor.playerId, ctx), changed: null }
-    const advanced = runBots(res.table, ctx)
-    if (!advanced.ok) throw tableError(advanced.error)
-
-    const next: Row = { state: advanced.table, version: row.version + 1 }
+    const next: Row = { state: res.table, version: row.version + 1 }
     await sql.query('update public.buraco_tables set state = $2, version = $3, updated_at = $4 where id = $1',
       [tableId, next.state, next.version, now])
     await sql.query(
       'insert into public.buraco_moves (table_id, player_id, request_id, version, command, created_at) values ($1, $2, $3, $4, $5, $6)',
       [tableId, actor.playerId, input.requestId, next.version, cmd, now])
-    const ended = advanced.ended ?? res.ended
-    if (ended) await recordMatch(sql, tableId, row.state, next.state, ended, now)
+    if (res.ended) await recordMatch(sql, tableId, row.state, next.state, res.ended, now)
     if (cmd.type === 'leave') {
       await sql.query('delete from public.buraco_table_members where table_id = $1 and player_id = $2', [tableId, actor.playerId])
       return { view: null, changed: next.version }

@@ -22,10 +22,15 @@ export function useTable(tableId: string) {
       .on('broadcast', { event: 'versao' }, refresh)
       .subscribe((status) => { if (status === 'SUBSCRIBED') refresh() })
     const timer = setInterval(refresh, rt ? 10_000 : 2_000)
+    const botTimer = setInterval(() => {
+      const view = sync.get().view
+      if (!document.hidden && view?.botReadyAt != null && sync.botIsDue()) void sync.stepBot()
+    }, 400)
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('online', refresh)
     return () => {
       clearInterval(timer)
+      clearInterval(botTimer)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('online', refresh)
       if (channel) void rt?.removeChannel(channel)

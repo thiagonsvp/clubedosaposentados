@@ -15,6 +15,8 @@ export interface SyncState {
 
 export function createTableSync(tableId: string, call: Call) {
   let state: SyncState = { view: null, error: null, busy: false, gone: false }
+  let steppingBot = false
+  let localBotDue = Infinity
   /** De onde veio o erro na tela: os de busca somem quando a busca volta; os de jogada, quando a mesa muda. */
   let errorFrom: 'refresh' | 'command' = 'refresh'
   const listeners = new Set<() => void>()
@@ -26,6 +28,8 @@ export function createTableSync(tableId: string, call: Call) {
   /** Uma resposta atrasada nunca faz a tela voltar no tempo. */
   function accept(view: TableView | null) {
     if (!view || view.version < (state.view?.version ?? 0)) return
+    localBotDue = view.botReadyAt == null ? Infinity
+      : performance.now() + Math.max(0, view.botReadyAt - view.serverNow)
     const settled = errorFrom === 'refresh' || view.version > (state.view?.version ?? 0)
     set({ view, ...(settled && { error: null }) })
   }
@@ -70,11 +74,24 @@ export function createTableSync(tableId: string, call: Call) {
 
   return {
     get: () => state,
+    botIsDue: () => performance.now() >= localBotDue,
     subscribe(fn: () => void) {
       listeners.add(fn)
       return () => { listeners.delete(fn) }
     },
     refresh,
+    async stepBot(): Promise<void> {
+      if (steppingBot || state.gone || state.view?.botReadyAt == null) return
+      steppingBot = true
+      try {
+        accept(await command({ type: 'bot_step' }))
+      } catch (e) {
+        // Outra tela pode ter adiantado a mesa; o próximo aviso ou intervalo atualiza a visão.
+        if ((e as ApiClientError).code === 'STALE_VERSION') await refresh()
+      } finally {
+        steppingBot = false
+      }
+    },
     async rejoin() {
       set({ gone: false, error: null })
       await enter()

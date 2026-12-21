@@ -13,6 +13,7 @@ export interface MatchView extends Pick<Match, 'scores' | 'roundNumber' | 'statu
   /** null para quem assiste. */
   hand: CardId[] | null
   soleDiscard: CardId | null
+  recentMoves: { seat: Seat; text: string }[]
 }
 
 /** Monta a visão campo a campo, para que nada novo no estado vaze sem querer. */
@@ -25,6 +26,7 @@ export function viewFor(m: Match, seat: Seat | null): MatchView {
     winner: m.winner,
     history: m.history,
     lastMove: m.lastMove,
+    recentMoves: m.recentMoves ?? [],
     turn: r.turn,
     phase: r.phase,
     melds: r.melds,

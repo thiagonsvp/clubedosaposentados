@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { buildMeld, type Meld } from '../supabase/functions/_shared/game/melds.ts'
 import { chooseBotAction } from '../supabase/functions/_shared/game/bot.ts'
 import {
-  applyTable, type Ctx, effectiveOwner, newTable, runBots, type Presence, type TableCommand, type TableState,
+  applyTable, BOT_STEP_MS, type Ctx, effectiveOwner, newTable, type Presence, type TableCommand, type TableState,
 } from '../supabase/functions/_shared/table/table.ts'
 import { c, cs, seeded } from './helpers.ts'
 
@@ -72,20 +72,24 @@ describe('sala', () => {
     expect(err(filled, 'a', { type: 'fill_bots' })).toBe('NO_EMPTY_SEAT')
     const started = run(filled, 'a', { type: 'start' }).table
     expect(started.match?.status).toBe('playing')
-    const afterBots = runBots(started, ctx())
-    expect(afterBots.ok).toBe(true)
-    if (afterBots.ok && afterBots.table.match?.status === 'playing') expect(afterBots.table.match.round.turn).toBe(0)
+    if (started.botReadyAt !== null) {
+      expect(run(started, 'a', { type: 'bot_step' }).table).toBe(started)
+      const afterStep = run(started, 'a', { type: 'bot_step' }, { ...ctx(), now: NOW + BOT_STEP_MS }).table
+      expect(afterStep.match?.recentMoves).toHaveLength(1)
+    }
     expect(err(started, 'a', { type: 'clear_bots' })).toBe('MATCH_RUNNING')
   })
-  test('uma partida solo completa avança sem travar nos turnos dos robôs', () => {
-    const gameCtx = { ...ctx(), rnd: seeded(42) }
+  test.each([42, 43, 44, 45])('uma partida solo completa avança sem travar nos turnos dos robôs (baralho %i)', (seed) => {
+    const gameCtx = { ...ctx(), rnd: seeded(seed) }
     const filled = run(newTable('a', 'A'), 'a', { type: 'fill_bots' }, gameCtx).table
     let table = run(filled, 'a', { type: 'start' }, gameCtx).table
     for (let move = 0; move < 5000 && table.phase === 'playing'; move++) {
-      const advanced = runBots(table, gameCtx)
-      if (!advanced.ok) throw new Error(advanced.error)
-      table = advanced.table
-      if (!table.match || table.phase !== 'playing') break
+      if (!table.match) break
+      if (table.match.status === 'playing' && table.seats[table.match.round.turn]?.startsWith('bot:')) {
+        gameCtx.now = Math.max(gameCtx.now + BOT_STEP_MS, table.botReadyAt ?? 0)
+        table = run(table, 'a', { type: 'bot_step' }, gameCtx).table
+        continue
+      }
       const action = table.match.status === 'round_over'
         ? { type: 'next_round' } as const
         : chooseBotAction(table.match, 0)

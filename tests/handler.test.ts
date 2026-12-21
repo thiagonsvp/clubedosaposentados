@@ -3,7 +3,7 @@ import { buildMeld, type Meld } from '../supabase/functions/_shared/game/melds.t
 import type { Db } from '../supabase/functions/_shared/server/db.ts'
 import { createHandler } from '../supabase/functions/_shared/server/handler.ts'
 import type { TableView } from '../supabase/functions/_shared/server/store.ts'
-import type { TableCommand, TableState } from '../supabase/functions/_shared/table/table.ts'
+import { BOT_STEP_MS, type TableCommand, type TableState } from '../supabase/functions/_shared/table/table.ts'
 import { c, cs, seeded } from './helpers.ts'
 import { testDb } from './testdb.ts'
 
@@ -106,6 +106,23 @@ describe('acesso', () => {
 })
 
 describe('jogadas', () => {
+  test('cada ação do robô espera seu intervalo e gera uma versão visível', async () => {
+    const { tokens: [owner], tableId, view: lobby } = await setup(['Solo'], false)
+    const filled = (await send(owner, tableId, lobby.version, { type: 'fill_bots' })).data
+    const started = (await send(owner, tableId, filled.version, { type: 'start' })).data
+    const { state } = await stateOf(tableId)
+    await setState(tableId, { ...state, botReadyAt: clock + BOT_STEP_MS,
+      match: { ...state.match!, round: { ...state.match!.round, turn: 1, phase: 'draw' } } })
+    const before = (await api('view', { tableId }, owner)).data
+    expect(before.botReadyAt).toBe(clock + BOT_STEP_MS)
+    expect((await send(owner, tableId, started.version, { type: 'bot_step' })).data.version).toBe(before.version)
+    clock += BOT_STEP_MS
+    const drawn = (await send(owner, tableId, started.version, { type: 'bot_step' })).data
+    expect(drawn).toMatchObject({ version: before.version + 1, match: { phase: 'play', lastMove: { seat: 1, text: 'comprou do monte' } } })
+    expect(drawn.match.recentMoves).toHaveLength(1)
+    expect(drawn.botReadyAt).toBe(clock + BOT_STEP_MS)
+    expect((await send(owner, tableId, started.version, { type: 'bot_step' })).data.version).toBe(drawn.version)
+  })
   test('jogada válida sobe a versão em 1 e avisa uma vez', async () => {
     const { tokens, tableId, view } = await setup(FOUR)
     notified = []

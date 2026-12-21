@@ -15,6 +15,7 @@ export interface Match {
   winner: Team | null
   history: [RoundScore, RoundScore][]
   lastMove: { seat: Seat; text: string } | null
+  recentMoves?: { seat: Seat; text: string }[]
 }
 
 export type MatchAction = Action | { type: 'next_round' }
@@ -35,6 +36,7 @@ export function newMatch(rnd: RandomInt): Match {
     winner: null,
     history: [],
     lastMove: null,
+    recentMoves: [],
   }
 }
 
@@ -43,9 +45,11 @@ function describe(before: Round, after: Round, seat: Seat, a: Action): string {
   const team = teamOf(seat)
   let text: string
   if (a.type === 'draw') {
-    text = a.from === 'stock' ? 'comprou do monte' : `pegou o lixo (${before.discard.length})`
+    text = a.from === 'stock' ? 'comprou do monte'
+      : `pegou o lixo (${before.discard.length} ${before.discard.length === 1 ? 'carta' : 'cartas'}, topo ${cardLabel(before.discard.at(-1)!)})`
   } else if (a.type === 'meld') {
-    text = a.melds.length === 1 ? 'baixou um jogo' : `baixou ${a.melds.length} jogos`
+    const cards = a.melds.map((meld) => meld.cards.map(cardLabel).join(' ')).join(' · ')
+    text = `${a.melds.length === 1 ? 'baixou um jogo' : `baixou ${a.melds.length} jogos`}: ${cards}`
   } else if (a.type === 'extend') {
     text = `aumentou um jogo com ${a.cards.map(cardLabel).join(' ')}`
   } else {
@@ -63,12 +67,14 @@ export function applyMatch(m: Match, seat: Seat, a: MatchAction, rnd: RandomInt)
     if (m.status !== 'round_over') return { ok: false, error: 'WRONG_PHASE' }
     const vulnerable = m.scores.map((s) => s >= VULNERABLE_SCORE) as [boolean, boolean]
     const round = dealRound(nextSeat(m.round.starter), vulnerable, rnd)
-    return { ok: true, match: { ...m, roundNumber: m.roundNumber + 1, round, status: 'playing', lastMove: null } }
+    return { ok: true, match: { ...m, roundNumber: m.roundNumber + 1, round, status: 'playing', lastMove: null, recentMoves: [] } }
   }
 
   const res = applyAction(m.round, seat, a)
   if (!res.ok) return res
-  const match: Match = { ...m, round: res.round, lastMove: { seat, text: describe(m.round, res.round, seat, a) } }
+  const lastMove = { seat, text: describe(m.round, res.round, seat, a) }
+  const match: Match = { ...m, round: res.round, lastMove,
+    recentMoves: [...(m.recentMoves ?? []), lastMove].slice(-20) }
   if (res.round.phase !== 'over') return { ok: true, match }
 
   const result = scoreRound(res.round)

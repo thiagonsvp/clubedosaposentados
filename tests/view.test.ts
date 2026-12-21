@@ -6,7 +6,7 @@ import { c, seeded } from './helpers.ts'
 
 const KEYS = [
   'discard', 'finalDiscardTurn', 'hand', 'handCounts', 'history', 'lastMove', 'melds', 'mortosCount', 'mortosTaken', 'opened', 'phase',
-  'roundNumber', 'scores', 'soleDiscard', 'status', 'stockCount', 'turn', 'vulnerable', 'wentOut', 'winner',
+  'recentMoves', 'roundNumber', 'scores', 'soleDiscard', 'status', 'stockCount', 'turn', 'vulnerable', 'wentOut', 'winner',
 ]
 /** Todos os arrays da visão que poderiam carregar cartas. */
 const cardsIn = (v: ReturnType<typeof viewFor>) =>

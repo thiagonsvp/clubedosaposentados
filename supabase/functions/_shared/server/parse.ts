@@ -73,6 +73,7 @@ export function parseCommand(x: unknown, name: string): TableCommand {
     case 'shuffle':
     case 'fill_bots':
     case 'clear_bots':
+    case 'bot_step':
     case 'start':
     case 'annul':
       return { type: cmd.type }

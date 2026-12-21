@@ -380,6 +380,11 @@ input { border-radius: 10px; }
 .board .pile { background: var(--table-pile); }
 .board .player:not(.turn) { background: var(--table-player); }
 .board .status { background: var(--felt-deep); }
+.board .status .move-line { display: flex; align-items: center; justify-content: center; gap: .5rem; min-width: 0; }
+.board .status .move-line strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; color: #fff; font-size: .8125rem; line-height: 1.25; }
+.board .status .move-line button { flex: none; color: var(--yellow); font-size: .75rem; }
+.move-list { display: grid; gap: .5rem; padding-left: 1.25rem; }
+.move-list li { line-height: 1.35; }
 .board .card.back { background: var(--deck-back); }
 .board .card:not(.back):not(.none):not(.wild) { background: var(--card-face); }
 .board .hand-card.fresh .card { background: #fff3c4; }
