@@ -25,6 +25,8 @@ export interface Round {
   phase: 'draw' | 'play' | 'over'
   /** Carta única pega do lixo nesta vez: não pode voltar para lá. */
   soleDiscard: CardId | null
+  /** Depois que monte e mortos acabam, a próxima pessoa joga uma última vez pelo lixo. */
+  finalDiscardTurn: boolean
   nextMeldId: number
   wentOut: Seat | null
 }
@@ -73,6 +75,7 @@ export function dealRound(starter: Seat, vulnerable: [boolean, boolean], rnd: Ra
     starter,
     phase: 'draw',
     soleDiscard: null,
+    finalDiscardTurn: false,
     nextMeldId: 1,
     wentOut: null,
   }
@@ -184,9 +187,10 @@ function apply(r: Round, seat: Seat, a: Action): RuleError | null {
       if (r.wentOut !== null) return null
       // Monte vazio: um morto que ficou na mesa vira o monte, sem contar como pego.
       if (r.stock.length === 0) r.stock = r.mortos.shift() ?? []
-      if (r.stock.length === 0) {
+      if (r.stock.length === 0 && r.finalDiscardTurn) {
         r.phase = 'over'
       } else {
+        if (r.stock.length === 0) r.finalDiscardTurn = true
         r.turn = nextSeat(seat)
         r.phase = 'draw'
       }

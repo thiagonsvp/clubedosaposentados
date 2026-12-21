@@ -88,7 +88,7 @@ export function simulate(seed: number, stats: Stats) {
     for (let turns = 0; m.status === 'playing'; turns++) {
       if (turns > 400) throw new Error('rodada não termina')
       const seat = m.round.turn
-      const from = m.round.discard.length > 0 && rnd(100) < pileChance ? 'discard' : 'stock'
+      const from = m.round.stock.length === 0 || (m.round.discard.length > 0 && rnd(100) < pileChance) ? 'discard' : 'stock'
       expect(go(seat, { type: 'draw', from }), 'comprar é sempre possível').toBe(true)
       for (let again = true; again && m.status === 'playing';) {
         again = false

@@ -274,3 +274,125 @@ input { border-radius: 10px; }
   .card.mini { width: 36px; height: 54px; }
   .pile .card { width: 48px; height: 68px; }
 }
+
+/* Os lugares cercam a mesa; as pilhas separam os jogos das duas duplas. */
+.board { grid-template-rows: auto minmax(9.5rem, 1fr) auto minmax(0, auto); }
+.table-area {
+  min-height: 0;
+  padding: .375rem;
+}
+.table-area .player { align-self: center; min-width: 0; padding: .375rem .125rem; }
+.table-area .felt > .player { justify-self: center; width: min(100%, 12rem); }
+.table-area .player strong { white-space: normal; overflow-wrap: anywhere; line-height: 1.05; }
+.table-area .player small { color: var(--yellow); font-size: .625rem; line-height: 1; text-transform: uppercase; letter-spacing: .03em; }
+.table-area > .felt {
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-content: stretch;
+  padding: 0;
+}
+.table-area > .felt section { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.table-middle {
+  display: grid;
+  grid-template-columns: clamp(42px, 8%, 58px) minmax(0, 1fr) clamp(42px, 8%, 58px);
+  align-items: center;
+  gap: .25rem;
+  padding: .375rem 0;
+  border-block: 1px solid #ffffff38;
+}
+.table-middle .piles { grid-column: 2; min-width: 0; width: 100%; max-width: 31rem; margin: 0 auto; padding: 0; background: transparent; border: 0; }
+.table-middle > .player { display: grid; grid-template-columns: repeat(3, min-content); justify-content: center; gap: .0625rem; width: 100%; padding: .25rem .0625rem; }
+.table-middle > .player.left { grid-column: 1; }
+.table-middle > .player.right { grid-column: 3; }
+.table-middle > .player :is(small, strong, span) {
+  max-height: 7rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  text-orientation: sideways;
+  line-height: 1;
+}
+.table-middle > .player.left { transform: rotate(180deg); }
+.table-middle > .player small, .table-middle > .player span { font-size: .5625rem; }
+.table-middle > .player strong { font-size: .8125rem; }
+.table-middle .pile { flex-direction: column; gap: .125rem; min-height: 68px; padding: .25rem .125rem; text-align: center; line-height: 1; }
+.table-middle .pile .card { width: 25px; height: 35px; }
+.table-middle .pile .card-index b { font-size: 1.125rem; }
+.table-middle .pile .card-index i { font-size: .875rem; }
+.table-middle .pile b { display: inline; margin-left: .2rem; font-size: 1rem; }
+
+/* Uma fileira fica à vista; as demais rolam sem deslocar a mesa ou as ações. */
+.mine-area { max-height: min(26dvh, 11.5rem); }
+.hand-scroll { flex: 0 1 auto; max-height: 8rem; }
+.hand { justify-content: flex-start; }
+
+@media (min-width: 48rem) {
+  .table-area { padding: .75rem; }
+  .table-middle .pile { flex-direction: row; min-height: 72px; text-align: left; }
+  .table-middle .pile .card { width: 48px; height: 68px; }
+  .mine-area { max-height: min(35dvh, 19rem); }
+  .hand-scroll { max-height: 15rem; }
+}
+
+/* Temas locais da mesa e das cartas. */
+.board {
+  --table-center: #276b57;
+  --table-edge: #1c5244;
+  --table-panel: #0d392e65;
+  --table-pile: #0c312861;
+  --table-player: #0d362c45;
+  --card-face: #fff;
+  --deck-red: repeating-linear-gradient(45deg, #a80f28 0 4px, #c4122f 4px 8px);
+  --deck-blue: repeating-linear-gradient(135deg, #173b78 0 4px, #3173ba 4px 8px);
+  --deck-gold: repeating-linear-gradient(45deg, #765019 0 4px, #b8872c 4px 8px);
+  --deck-back: var(--deck-red);
+  background: radial-gradient(circle at 50% 40%, var(--table-center), var(--table-edge) 70%);
+}
+.board[data-table-theme='ocean'] {
+  --felt: #1b405d;
+  --felt-deep: #102d46;
+  --felt-light: #3b6a89;
+  --mist: #d7e9f4;
+  --table-center: #326c87;
+  --table-edge: #1b405d;
+  --table-panel: #102f4a9c;
+  --table-pile: #0b2945ad;
+  --table-player: #102c48a1;
+}
+.board[data-table-theme='wine'] {
+  --felt: #56313d;
+  --felt-deep: #3c202c;
+  --felt-light: #895363;
+  --mist: #f2dfe5;
+  --table-center: #82495a;
+  --table-edge: #56313d;
+  --table-panel: #3e202c9c;
+  --table-pile: #381b28ad;
+  --table-player: #3f202d9c;
+}
+.board .felt section { background: var(--table-panel); }
+.board .pile { background: var(--table-pile); }
+.board .player:not(.turn) { background: var(--table-player); }
+.board .status { background: var(--felt-deep); }
+.board .card.back { background: var(--deck-back); }
+.board .card:not(.back):not(.none):not(.wild) { background: var(--card-face); }
+.board .hand-card.fresh .card { background: #fff3c4; }
+.board[data-deck-theme='blue'] { --deck-back: var(--deck-blue); --card-face: #f4f9ff; }
+.board[data-deck-theme='gold'] { --deck-back: var(--deck-gold); --card-face: #fff8e8; }
+
+.appearance-picker { display: grid; gap: 1rem; }
+.appearance-picker > div { display: grid; gap: .5rem; }
+.appearance-picker h3 { margin: 0; font: 700 1.125rem/1 var(--display); }
+.appearance-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.appearance-option { flex-direction: column; gap: .35rem; min-width: 0; min-height: 96px; padding: .5rem .25rem; border: 1px solid #ffffff60; font-size: .75rem; text-align: center; }
+.appearance-option[aria-pressed='true'] { border: 2px solid var(--yellow); background: #f7c53120; }
+.appearance-swatch { display: block; flex: none; width: 44px; height: 52px; border: 2px solid #ffffffd9; border-radius: 6px; box-shadow: 0 2px 7px #0005; }
+.table-swatch-classic { background: radial-gradient(circle, #36856c, #174839); }
+.table-swatch-ocean { background: radial-gradient(circle, #4285a3, #183b58); }
+.table-swatch-wine { background: radial-gradient(circle, #985c6d, #4d2735); }
+.deck-swatch-red { background: repeating-linear-gradient(45deg, #a80f28 0 4px, #c4122f 4px 8px); }
+.deck-swatch-blue { background: repeating-linear-gradient(135deg, #173b78 0 4px, #3173ba 4px 8px); }
+.deck-swatch-gold { background: repeating-linear-gradient(45deg, #765019 0 4px, #b8872c 4px 8px); }

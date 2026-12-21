@@ -47,7 +47,28 @@ test('40 cartas em tela baixa: os jogos da mesa continuam visíveis e tocáveis'
     },
   })
   await expect(hand(ana)).toHaveCount(40)
-  expect((await ana.locator('.felt').boundingBox())!.height).toBeGreaterThanOrEqual(150)
+  const felt = (await ana.locator('.felt').boundingBox())!
+  const left = (await ana.locator('.player.left').boundingBox())!
+  const top = (await ana.locator('.player.top').boundingBox())!
+  const right = (await ana.locator('.player.right').boundingBox())!
+  const middle = (await ana.locator('.table-middle').boundingBox())!
+  const piles = (await ana.locator('.table-middle .piles').boundingBox())!
+  expect(felt.height).toBeGreaterThanOrEqual(150)
+  expect(left.x + left.width).toBeLessThanOrEqual(piles.x)
+  expect(right.x).toBeGreaterThanOrEqual(piles.x + piles.width)
+  expect(left.y).toBeGreaterThanOrEqual(middle.y)
+  expect(right.y + right.height).toBeLessThanOrEqual(middle.y + middle.height)
+  for (const side of ['left', 'right']) {
+    for (const part of ['small', 'strong', 'span']) {
+      await expect(ana.locator(`.player.${side} ${part}`)).toHaveCSS('writing-mode', 'vertical-rl')
+    }
+  }
+  const enemies = (await ana.locator('.felt > section').first().boundingBox())!
+  expect(top.y + top.height).toBeLessThanOrEqual(enemies.y)
+  expect(enemies.width).toBeGreaterThan(piles.width)
+  await expect(ana.locator('.felt > *')).toHaveCount(4)
+  await expect(ana.locator('.felt > :nth-child(3) .piles')).toBeVisible()
+  expect((await ana.locator('.hand-scroll').boundingBox())!.height).toBeLessThan(130)
   await expect(ana.getByRole('button', { name: 'Descartar' })).toBeInViewport({ ratio: 1 })
   await hand(ana).last().click()
   await expect(ana.locator('.hand-card[aria-pressed=true]')).toHaveCount(1)
@@ -55,4 +76,94 @@ test('40 cartas em tela baixa: os jogos da mesa continuam visíveis e tocáveis'
   await ana.getByRole('button', { name: 'Colocar as cartas escolhidas neste jogo' }).click()
   await expect(ana.getByText('precisa ser todo do mesmo naipe')).toBeVisible()
   await expect(ana.getByText('Baixe se quiser e descarte')).toBeVisible()
+
+  const session = await ana.evaluate(() => localStorage.getItem('buraco.sessao')!)
+  const mobile = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true })
+  await mobile.addInitScript((value) => localStorage.setItem('buraco.sessao', value), session)
+  const mobilePage = await mobile.newPage()
+  await mobilePage.goto(`/mesa/${tableId}`)
+  await expect(mobilePage.getByRole('button', { name: 'Descartar' })).toBeInViewport({ ratio: 1 })
+  await mobilePage.screenshot({ path: 'test-results/mesa-celular.png' })
+  await mobilePage.getByRole('button', { name: 'Menu' }).click()
+  await mobilePage.getByRole('button', { name: 'Som: ligado' }).click()
+  await mobilePage.reload()
+  await mobilePage.getByRole('button', { name: 'Menu' }).click()
+  await expect(mobilePage.getByRole('button', { name: 'Som: desligado' })).toBeVisible()
+  await mobile.close()
+})
+
+test('zoom inicial de 75% no celular', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true })
+  const page = await context.newPage()
+  await page.goto('/')
+  expect(await page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(.75, 2)
+  await context.close()
+})
+
+test('jogada faz som de carta e a vez do jogador toca o aviso forte', async ({ browser }) => {
+  const { pages: [ana], tableId } = await openTable(browser, ['Ana', 'Beto', 'Caio', 'Duda'])
+  await start(ana)
+  await ana.evaluate(() => {
+    const sounds = { cards: 0, turns: 0 }
+    Object.assign(window, { sounds })
+    const cardStart = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      sounds.cards++
+      return cardStart.apply(this, args)
+    }
+    const toneStart = OscillatorNode.prototype.start
+    OscillatorNode.prototype.start = function (...args) {
+      sounds.turns++
+      return toneStart.apply(this, args)
+    }
+  })
+  await ana.getByRole('button', { name: 'Menu' }).click()
+  await ana.getByRole('button', { name: 'Fechar' }).click()
+  const { state } = await serverState(tableId)
+  const m = state.match!
+  await serverState(tableId, {
+    ...state,
+    match: { ...m, lastMove: { seat: 0, text: 'descartou uma carta' }, round: { ...m.round, turn: 1, phase: 'draw' } },
+  })
+  await expect(ana.locator('.status')).toContainText('Vez de Beto')
+  await expect.poll(() => ana.evaluate(() => (window as typeof window & { sounds: { cards: number } }).sounds.cards)).toBeGreaterThan(0)
+
+  const { state: next } = await serverState(tableId)
+  await serverState(tableId, {
+    ...next,
+    match: { ...next.match!, lastMove: { seat: 3, text: 'descartou uma carta' }, round: { ...next.match!.round, turn: 0, phase: 'draw' } },
+  })
+  await expect(ana.locator('.status')).toContainText('Sua vez')
+  await expect.poll(() => ana.evaluate(() => (window as typeof window & { sounds: { turns: number } }).sounds.turns)).toBeGreaterThan(0)
+})
+
+test('após acabar o monte, a próxima pessoa usa o lixo e encerra ao descartar', async ({ browser }) => {
+  const { pages: [ana, beto], tableId } = await openTable(browser, ['Ana', 'Beto', 'Caio', 'Duda'])
+  await start(ana)
+  const { state } = await serverState(tableId)
+  const m = state.match!
+  await serverState(tableId, {
+    ...state,
+    match: {
+      ...m,
+      round: {
+        ...m.round, stock: [], mortos: [], turn: 0, phase: 'play', finalDiscardTurn: false,
+        hands: [cs('9S 8S'), cs('KD 7D 8D 9D'), cs('JD'), cs('QD')], discard: cs('3S'),
+      },
+    },
+  })
+  await expect(hand(ana)).toHaveCount(2)
+  await ana.getByRole('button', { name: '9 de espadas' }).click()
+  await ana.getByRole('button', { name: 'Descartar' }).click()
+  await expect(beto.locator('.status')).toContainText('Última vez: pegue o lixo')
+  await expect(beto.getByRole('button', { name: /Comprar do monte/ })).toBeDisabled()
+  await beto.getByRole('button', { name: /Ver o lixo/ }).click()
+  await beto.getByRole('button', { name: 'Pegar o lixo' }).click()
+  for (const rank of [7, 8, 9]) await beto.getByRole('button', { name: `${rank} de ouros` }).click()
+  await beto.getByRole('button', { name: 'Baixar jogo' }).click()
+  await expect(beto.locator('.status')).toContainText('Última vez: baixe se quiser')
+  await beto.getByRole('button', { name: 'Rei de ouros' }).click()
+  await beto.getByRole('button', { name: 'Descartar' }).click()
+  await expect(beto.getByRole('heading', { name: 'O monte acabou' })).toBeVisible()
+  expect((await serverState(tableId)).state.match?.status).toBe('round_over')
 })

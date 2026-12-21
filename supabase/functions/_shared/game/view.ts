@@ -4,7 +4,7 @@ import type { Meld } from './melds.ts'
 import type { Round, Seat } from './round.ts'
 
 export interface MatchView extends Pick<Match, 'scores' | 'roundNumber' | 'status' | 'winner' | 'history' | 'lastMove'>,
-  Pick<Round, 'turn' | 'phase' | 'mortosTaken' | 'vulnerable' | 'opened' | 'wentOut'> {
+  Pick<Round, 'turn' | 'phase' | 'mortosTaken' | 'vulnerable' | 'opened' | 'wentOut' | 'finalDiscardTurn'> {
   melds: [Meld[], Meld[]]
   discard: CardId[]
   stockCount: number
@@ -33,6 +33,7 @@ export function viewFor(m: Match, seat: Seat | null): MatchView {
     vulnerable: r.vulnerable,
     opened: r.opened,
     wentOut: r.wentOut,
+    finalDiscardTurn: r.finalDiscardTurn,
     stockCount: r.stock.length,
     mortosCount: r.mortos.length,
     handCounts: r.hands.map((h) => h.length),

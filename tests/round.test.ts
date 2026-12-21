@@ -16,7 +16,7 @@ function round(over: Partial<Round> = {}): Round {
     hands: [cs('4H 5H 6H 9S'), cs('KD QD'), cs('JD 10D'), cs('9D 8D')],
     stock: filler(20), discard: cs('3S 4S'), mortos: [filler(11), filler(11)],
     melds: [[], []], mortosTaken: [0, 0], opened: [false, false], vulnerable: [false, false],
-    turn: 0, starter: 0, phase: 'play', soleDiscard: null, nextMeldId: 1, wentOut: null, ...over,
+    turn: 0, starter: 0, phase: 'play', soleDiscard: null, finalDiscardTurn: false, nextMeldId: 1, wentOut: null, ...over,
   }
 }
 function play(r: Round, a: Action, seat: Seat = 0): Round {
@@ -230,10 +230,17 @@ describe('fim do monte', () => {
     const r = round({ mortos: [], mortosTaken: [0, 0], melds: [[meld('x', CLEAN)], []], hands: [cs('9S'), cs('KD'), [], []] })
     expect(play(r, drop('9S')).wentOut).toBe(0)
   })
-  test('sem morto, quem compra a última carta termina a vez e a rodada acaba', () => {
-    const r = play(round({ phase: 'draw', stock: [c('AS')], mortos: [] }), DRAW)
+  test('sem morto, a pessoa seguinte pega o lixo, joga e encerra ao descartar', () => {
+    const r = play(round({ phase: 'draw', stock: [c('AS')], mortos: [], hands: [cs('4H 5H 6H 9S'), cs('KD 7D 8D 9D'), cs('JD'), cs('9D')] }), DRAW)
     expect(r.phase).toBe('play')
-    const end = play(r, drop('9S'))
+    const last = play(r, drop('9S'))
+    expect([last.phase, last.turn, last.finalDiscardTurn]).toEqual(['draw', 1, true])
+    expect(err(last, DRAW, 1)).toBe('PILE_EMPTY')
+    const taken = play(last, PILE, 1)
+    expect(taken.hands[1]).toContain(c('9S'))
+    const used = play(taken, down('7D 8D 9D'), 1)
+    expect(used.melds[1]).toHaveLength(1)
+    const end = play(used, drop('KD'), 1)
     expect([end.phase, end.wentOut]).toEqual(['over', null])
   })
 })

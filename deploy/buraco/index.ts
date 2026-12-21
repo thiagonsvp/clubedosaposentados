@@ -332,6 +332,7 @@ function dealRound(starter, vulnerable, rnd) {
 		starter,
 		phase: "draw",
 		soleDiscard: null,
+		finalDiscardTurn: false,
 		nextMeldId: 1,
 		wentOut: null
 	};
@@ -439,8 +440,9 @@ function apply(r, seat, a) {
 			if (left.length === 0) resolveEmptyHand(r, seat, outcome);
 			if (r.wentOut !== null) return null;
 			if (r.stock.length === 0) r.stock = r.mortos.shift() ?? [];
-			if (r.stock.length === 0) r.phase = "over";
+			if (r.stock.length === 0 && r.finalDiscardTurn) r.phase = "over";
 			else {
+				if (r.stock.length === 0) r.finalDiscardTurn = true;
 				r.turn = nextSeat(seat);
 				r.phase = "draw";
 			}
@@ -510,6 +512,7 @@ function viewFor(m, seat) {
 		vulnerable: r.vulnerable,
 		opened: r.opened,
 		wentOut: r.wentOut,
+		finalDiscardTurn: r.finalDiscardTurn,
 		stockCount: r.stock.length,
 		mortosCount: r.mortos.length,
 		handCounts: r.hands.map((h) => h.length),
@@ -564,6 +567,7 @@ function describe(before, after, seat, a) {
 	if (after.wentOut !== null) text += " e bateu";
 	else if (after.mortosTaken[team] > before.mortosTaken[team]) text += " e pegou o morto";
 	if (after.stock.length > before.stock.length) text += ". O monte acabou e um morto virou o monte";
+	else if (after.finalDiscardTurn && !before.finalDiscardTurn) text += ". A próxima vez é a última: pelo lixo";
 	return text;
 }
 function applyMatch(m, seat, a, rnd) {

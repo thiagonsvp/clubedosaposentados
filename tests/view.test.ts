@@ -5,7 +5,7 @@ import { viewFor } from '../supabase/functions/_shared/game/view.ts'
 import { c, seeded } from './helpers.ts'
 
 const KEYS = [
-  'discard', 'hand', 'handCounts', 'history', 'lastMove', 'melds', 'mortosCount', 'mortosTaken', 'opened', 'phase',
+  'discard', 'finalDiscardTurn', 'hand', 'handCounts', 'history', 'lastMove', 'melds', 'mortosCount', 'mortosTaken', 'opened', 'phase',
   'roundNumber', 'scores', 'soleDiscard', 'status', 'stockCount', 'turn', 'vulnerable', 'wentOut', 'winner',
 ]
 /** Todos os arrays da visão que poderiam carregar cartas. */

@@ -9,11 +9,12 @@ export function Regras() {
       <li><strong>Segundo morto da mesma dupla:</strong> só direto, baixando todas as cartas.</li>
       <li><strong>Último morto da mesa:</strong> só com 3 cartas ou mais no monte.</li>
       <li><strong>Monte acabou com morto na mesa:</strong> o morto vira o monte e o jogo continua.</li>
+      <li><strong>Monte e mortos acabaram:</strong> o jogador seguinte pega o lixo para uma última vez, pode baixar cartas e encerra a rodada ao descartar.</li>
       <li><strong>Quem não pega morto:</strong> a dupla perde 100 pontos na rodada.</li>
       <li><strong>Bater:</strong> depois que os dois mortos saírem e com uma canastra limpa. Vale 100.</li>
       <li><strong>Vulnerável:</strong> com 1.500 pontos, a primeira baixada da rodada precisa somar 75.</li>
       <li><strong>Pontos das cartas:</strong> Ás 15; 2 e de 8 a Rei 10; de 3 a 7 valem 5.</li>
-      <li><strong>Fim da rodada:</strong> se ninguém bater até o monte e os mortos acabarem, ninguém paga as cartas da mão.</li>
+      <li><strong>Fim da rodada:</strong> se ninguém bater até o fim da última vez pelo lixo, ninguém paga as cartas da mão.</li>
       <li><strong>Fim da partida:</strong> 3.000 pontos.</li>
     </ul>
   )

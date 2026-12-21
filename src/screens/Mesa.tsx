@@ -13,10 +13,19 @@ import { Regras } from '../components/Regras.tsx'
 import { points } from '../components/ScoreTable.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { draftPoints, EMPTY_DRAFT, reconcile, stageMeld, toggle } from '../selection.ts'
+import { useGameSounds } from '../useGameSounds.ts'
 import type { TableHook } from '../useTable.ts'
 import { ResumoRodada } from './ResumoRodada.tsx'
 
-type Panel = 'discard' | 'menu' | 'rules' | 'annul' | null
+type Panel = 'discard' | 'menu' | 'rules' | 'appearance' | 'annul' | null
+type TableTheme = 'classic' | 'ocean' | 'wine'
+type DeckTheme = 'red' | 'blue' | 'gold'
+const TABLE_THEMES: { id: TableTheme; label: string }[] = [
+  { id: 'classic', label: 'Verde clássico' }, { id: 'ocean', label: 'Azul noturno' }, { id: 'wine', label: 'Vinho' },
+]
+const DECK_THEMES: { id: DeckTheme; label: string }[] = [
+  { id: 'red', label: 'Vermelho' }, { id: 'blue', label: 'Azul' }, { id: 'gold', label: 'Dourado' },
+]
 const NO_HAND: CardId[] = []
 
 export function Mesa({ table, view, match }: { table: TableHook; view: TableView; match: MatchView }) {
@@ -35,6 +44,14 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
   if (draft !== rawDraft) setDraft(draft)
   const [, go] = useLocation()
   const [panel, setPanel] = useState<Panel>(null)
+  const [tableTheme, setTableTheme] = useState<TableTheme>(() => {
+    const saved = localStorage.getItem('buraco.tableTheme')
+    return saved === 'ocean' || saved === 'wine' ? saved : 'classic'
+  })
+  const [deckTheme, setDeckTheme] = useState<DeckTheme>(() => {
+    const saved = localStorage.getItem('buraco.deckTheme')
+    return saved === 'blue' || saved === 'gold' ? saved : 'red'
+  })
   const [localError, setLocalError] = useState<string | null>(null)
   const [askSide, setAskSide] = useState<((side: WildSide) => void) | null>(null)
 
@@ -51,7 +68,10 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
   const names = me === null ? ([pairName(teams[0]), pairName(teams[1])] as const) : (['Nós', 'Eles'] as const)
 
   const myTurn = me !== null && match.turn === me && match.status === 'playing'
+  const { soundEnabled, setSoundEnabled } = useGameSounds(view.version, match, myTurn)
   const canDraw = myTurn && match.phase === 'draw' && !busy
+  const canDrawStock = canDraw && match.stockCount > 0
+  const canTakeDiscard = canDraw && match.discard.length > 0
   const canPlay = myTurn && match.phase === 'play' && !busy
   const mustOpen = me !== null && match.vulnerable[myTeam] && !match.opened[myTeam]
   const staged = draftPoints(draft)
@@ -60,6 +80,14 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
   function clearErrors() {
     setLocalError(null)
     table.clearError()
+  }
+  function chooseTableTheme(theme: TableTheme) {
+    setTableTheme(theme)
+    localStorage.setItem('buraco.tableTheme', theme)
+  }
+  function chooseDeckTheme(theme: DeckTheme) {
+    setDeckTheme(theme)
+    localStorage.setItem('buraco.deckTheme', theme)
   }
   function pick(card: CardId) {
     clearErrors()
@@ -91,9 +119,11 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
 
   const turnMember = member(match.turn)
   const prompt = myTurn
-    ? match.phase === 'draw' ? 'Sua vez: compre do monte ou pegue o lixo'
+    ? match.phase === 'draw' ? match.finalDiscardTurn ? 'Última vez: pegue o lixo, jogue e descarte'
+        : 'Sua vez: compre do monte ou pegue o lixo'
       : mustOpen && draft.melds.length > 0 ? `Separados: ${staged} de ${OPENING_MINIMUM} pontos`
-        : 'Baixe se quiser e descarte uma carta'
+        : match.finalDiscardTurn ? 'Última vez: baixe se quiser e descarte para encerrar'
+          : 'Baixe se quiser e descarte uma carta'
     : turnMember && !turnMember.online ? `Vez de ${turnMember.name}, que está ausente. A mesa espera.` : `Vez de ${nameOf(match.turn)}`
   const lastMove = match.lastMove && `${match.lastMove.seat === me ? 'Você' : nameOf(match.lastMove.seat)} ${match.lastMove.text}`
 
@@ -103,15 +133,31 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
     const count = match.handCounts[seat]
     return (
       <div className={`player ${place} ${match.turn === seat && match.status === 'playing' ? 'turn' : ''} ${m?.online ? '' : 'away'}`}>
+        {me !== null && <small>{place === 'top' ? 'Parceiro' : 'Adversário'}</small>}
         <strong>{nameOf(seat)}</strong>
         <span>{count} {count === 1 ? 'carta' : 'cartas'}{m?.online ? '' : ', ausente'}</span>
       </div>
     )
   }
 
+  const teamSection = (i: 0 | 1) => {
+    const t = teams[i]
+    return (
+      <section key={t} aria-label={`Jogos na mesa: ${names[i]}`}>
+        <h2>{names[i]}{match.mortosTaken[t] > 0 && <small>{match.mortosTaken[t] === 1 ? 'pegou 1 morto' : 'pegou 2 mortos'}</small>}</h2>
+        <div className="melds">
+          {match.melds[t].length === 0 && <p className="note">Nada na mesa ainda</p>}
+          {match.melds[t].map((m) => (
+            <Meld key={m.id} meld={m} onAdd={canPlay && t === myTeam && draft.selected.length > 0 ? () => extend(m.id, m.cards) : undefined} />
+          ))}
+        </div>
+      </section>
+    )
+  }
+
   const top = match.discard.at(-1)
   return (
-    <main className="board">
+    <main className="board" data-table-theme={tableTheme} data-deck-theme={deckTheme}>
       <header className="scoreboard">
         {teams.map((t, i) => (
           <div key={t}><span>{names[i]}</span><strong>{points(match.scores[t])}</strong>{match.vulnerable[t] && <em>Vulnerável</em>}</div>
@@ -119,39 +165,30 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
         <button className="link" onClick={() => setPanel('menu')}>Menu</button>
       </header>
 
-      <div className="players">
-        {player(1, 'left')}{player(2, 'top')}{player(3, 'right')}{me === null && player(0, 'bottom')}
-      </div>
-
-      <div className="felt">
-        {[1, 0].map((i) => {
-          const t = teams[i]
-          return (
-            <section key={t} aria-label={`Jogos na mesa: ${names[i]}`}>
-              <h2>{names[i]}{match.mortosTaken[t] > 0 && <small>{match.mortosTaken[t] === 1 ? 'pegou 1 morto' : 'pegou 2 mortos'}</small>}</h2>
-              <div className="melds">
-                {match.melds[t].length === 0 && <p className="note">Nada na mesa ainda</p>}
-                {match.melds[t].map((m) => (
-                  <Meld key={m.id} meld={m} onAdd={canPlay && t === myTeam && draft.selected.length > 0 ? () => extend(m.id, m.cards) : undefined} />
-                ))}
+      <div className="table-area">
+        <div className="felt">
+          {player(2, 'top')}
+          {teamSection(1)}
+          <div className="table-middle">
+            {player(1, 'left')}
+            <div className="piles">
+              <button className={`pile ${canDrawStock ? 'ready' : ''}`} disabled={!canDrawStock} onClick={() => draw('stock')}
+                aria-label={`Comprar do monte, ${match.stockCount} cartas`}>
+                <span className="card back" /><span>Monte<b>{match.stockCount}</b></span>
+              </button>
+              <div className="pile">
+                {match.mortosCount > 0 && <span className="card back" />}<span>Mortos<b>{match.mortosCount}</b></span>
               </div>
-            </section>
-          )
-        })}
-      </div>
-
-      <div className="piles">
-        <button className={`pile ${canDraw ? 'ready' : ''}`} disabled={!canDraw} onClick={() => draw('stock')}
-          aria-label={`Comprar do monte, ${match.stockCount} cartas`}>
-          <span className="card back" /><span>Monte<b>{match.stockCount}</b></span>
-        </button>
-        <div className="pile">
-          {match.mortosCount > 0 && <span className="card back" />}<span>Mortos<b>{match.mortosCount}</b></span>
+              <button className={`pile ${canTakeDiscard ? 'ready' : ''}`} onClick={() => setPanel('discard')}
+                aria-label={`Ver o lixo, ${match.discard.length} cartas`}>
+                {top === undefined ? <span className="card none" /> : <CardFace card={top} />}<span>Lixo<b>{match.discard.length}</b></span>
+              </button>
+            </div>
+            {player(3, 'right')}
+          </div>
+          {teamSection(0)}
+          {me === null && player(0, 'bottom')}
         </div>
-        <button className={`pile ${canDraw && top !== undefined ? 'ready' : ''}`} onClick={() => setPanel('discard')}
-          aria-label={`Ver o lixo, ${match.discard.length} cartas`}>
-          {top === undefined ? <span className="card none" /> : <CardFace card={top} />}<span>Lixo<b>{match.discard.length}</b></span>
-        </button>
       </div>
 
       <div className="status" aria-live="polite">
@@ -211,12 +248,16 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
         </Sheet>
       )}
       {panel === 'discard' && (
-        <DiscardSheet cards={match.discard} canTake={canDraw} busy={busy} onTake={() => draw('discard')} onClose={() => setPanel(null)} />
+        <DiscardSheet cards={match.discard} canTake={canTakeDiscard} busy={busy} onTake={() => draw('discard')} onClose={() => setPanel(null)} />
       )}
       {panel === 'rules' && <Sheet title="Regras da mesa" onClose={() => setPanel(null)}><Regras /></Sheet>}
       {panel === 'menu' && (
         <Sheet title="Menu" onClose={() => setPanel(null)}>
           <div className="menu">
+            <button onClick={() => setPanel('appearance')}>Personalizar mesa e baralho</button>
+            <button aria-pressed={soundEnabled} onClick={() => setSoundEnabled(!soundEnabled)}>
+              Som: {soundEnabled ? 'ligado' : 'desligado'}
+            </button>
             <button onClick={() => setPanel('rules')}>Regras da mesa</button>
             <Link href="/ranking" className="button">Ranking</Link>
             <Link href="/" className="button">Início</Link>
@@ -226,6 +267,35 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
             {view.canAnnul && <button className="danger" onClick={() => setPanel('annul')}>Encerrar partida sem contar</button>}
           </div>
           {me !== null && <p className="note">Se você sair desta tela, a mesa espera e suas cartas ficam guardadas.</p>}
+        </Sheet>
+      )}
+      {panel === 'appearance' && (
+        <Sheet title="Personalizar" onClose={() => setPanel(null)}>
+          <div className="appearance-picker">
+            <div role="group" aria-label="Cor da mesa">
+              <h3>Mesa</h3>
+              <div className="appearance-options">
+                {TABLE_THEMES.map(({ id, label }) => (
+                  <button key={id} type="button" className="appearance-option" aria-pressed={tableTheme === id}
+                    onClick={() => chooseTableTheme(id)}>
+                    <span className={`appearance-swatch table-swatch-${id}`} aria-hidden="true" />{label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div role="group" aria-label="Estilo do baralho">
+              <h3>Baralho</h3>
+              <div className="appearance-options">
+                {DECK_THEMES.map(({ id, label }) => (
+                  <button key={id} type="button" className="appearance-option" aria-pressed={deckTheme === id}
+                    onClick={() => chooseDeckTheme(id)}>
+                    <span className={`appearance-swatch deck-swatch-${id}`} aria-hidden="true" />{label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button className="primary" onClick={() => setPanel(null)}>Pronto</button>
+          </div>
         </Sheet>
       )}
       {panel === 'annul' && (

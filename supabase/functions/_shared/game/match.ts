@@ -54,6 +54,7 @@ function describe(before: Round, after: Round, seat: Seat, a: Action): string {
   if (after.wentOut !== null) text += ' e bateu'
   else if (after.mortosTaken[team] > before.mortosTaken[team]) text += ' e pegou o morto'
   if (after.stock.length > before.stock.length) text += '. O monte acabou e um morto virou o monte'
+  else if (after.finalDiscardTurn && !before.finalDiscardTurn) text += '. A próxima vez é a última: pelo lixo'
   return text
 }
 
