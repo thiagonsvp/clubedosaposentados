@@ -164,17 +164,20 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
         <p className="watch-note">Você está assistindo. As cartas das mãos ficam escondidas.</p>
       ) : (
         <footer className="mine-area">
-          {draft.melds.length > 0 && (
-            <div className="staged">
-              {draft.melds.map((m, i) => (
-                <button key={m.cards[0]} type="button" aria-label="Devolver este jogo para a mão"
-                  onClick={() => setDraft({ ...draft, melds: draft.melds.filter((_, j) => j !== i) })}>
-                  {m.cards.map((card) => <CardFace key={card} card={card} className="mini" />)}
-                </button>
-              ))}
-            </div>
-          )}
-          <Hand hand={hand} draft={draft} fresh={known.fresh} onToggle={pick} />
+          <div className="hand-scroll">
+            <div className="hand-heading"><strong>Sua mão</strong><span>{hand.length} cartas{draft.selected.length > 0 && ` · ${draft.selected.length} selecionadas`}</span></div>
+            {draft.melds.length > 0 && (
+              <div className="staged">
+                {draft.melds.map((m, i) => (
+                  <button key={m.cards[0]} type="button" aria-label="Devolver este jogo para a mão"
+                    onClick={() => setDraft({ ...draft, melds: draft.melds.filter((_, j) => j !== i) })}>
+                    {m.cards.map((card) => <CardFace key={card} card={card} className="mini" />)}
+                  </button>
+                ))}
+              </div>
+            )}
+            <Hand hand={hand} draft={draft} fresh={known.fresh} onToggle={pick} />
+          </div>
           <div className="actions">
             {mustOpen && (
               <button disabled={!canPlay || staged < OPENING_MINIMUM} className="primary"

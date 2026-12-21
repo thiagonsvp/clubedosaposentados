@@ -79,8 +79,10 @@ export function isCleanCanasta(meld: Meld): boolean {
   return isCanasta(meld) && meld.wildIndex === null
 }
 
-export function meldBonus(meld: Meld): 0 | 100 | 200 | 1000 {
+export function meldBonus(meld: Meld): 0 | 100 | 200 | 500 | 1000 {
   if (!isCanasta(meld)) return 0
   if (meld.wildIndex !== null) return 100
-  return meld.cards.length === TOP ? 1000 : 200
+  if (meld.cards.length === TOP) return 1000
+  // As 13 cartas do naipe: do 2 ao Ás ou do Ás ao Rei, conforme a ponta em que o Ás fica.
+  return meld.cards.length === TOP - 1 ? 500 : 200
 }

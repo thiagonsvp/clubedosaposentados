@@ -68,3 +68,18 @@ describe('jogos', () => {
     expect(isCleanCanasta(ok('3H 4H 5H'))).toBe(false)
   })
 })
+
+describe('sequência limpa de Ás a 2', () => {
+  const bonus = (names: string) => { const m = ok(names); return [m.low, m.cards.length, meldBonus(m)] }
+  test('com as 13 cartas vale 500', () => {
+    expect(bonus(`${FULL} AH`)).toEqual([2, 13, 500])
+    expect(meldBonus(ok(`${FULL} AH`, 'low'))).toBe(500)
+  })
+  test('com 12 cartas continua 200', () => {
+    expect(bonus(FULL)).toEqual([2, 12, 200])
+    expect(bonus('3H 4H 5H 6H 7H 8H 9H 10H JH QH KH AH')).toEqual([3, 12, 200])
+  })
+  test('com curinga vale 100', () => {
+    expect(bonus(`${FULL.replace('9H', '2S')} AH`)[2]).toBe(100)
+  })
+})

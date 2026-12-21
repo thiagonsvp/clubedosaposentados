@@ -1,7 +1,7 @@
 import { isCanasta, type Meld as MeldType, meldBonus } from '../../supabase/functions/_shared/game/melds.ts'
 import { CardFace } from './Card.tsx'
 
-const LABEL = { 0: '', 100: 'Suja', 200: 'Limpa', 1000: 'Ás a Ás' }
+const LABEL = { 0: '', 100: 'Suja', 200: 'Limpa', 500: 'Ás a 2', 1000: 'Ás a Ás' }
 
 export function Meld({ meld, onAdd }: { meld: MeldType; onAdd?: () => void }) {
   const label = LABEL[meldBonus(meld)]

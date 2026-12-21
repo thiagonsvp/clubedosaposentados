@@ -50,6 +50,7 @@ Canastra é um jogo com 7 cartas ou mais. [Proposto]
 |---|---|
 | Limpa (sem curinga) | 200 |
 | Suja (com curinga) | 100 |
+| De Ás a 2, limpa, as 13 cartas do naipe | 500, no lugar dos 200 [Thiago] |
 | De Ás a Ás, limpa, 14 cartas | 1.000, no lugar dos 200 |
 | De Ás a Ás com curinga | 100, como suja [Escolha minha] |
 
