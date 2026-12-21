@@ -1,0 +1,231 @@
+import { useState } from 'react'
+import { Link } from 'wouter'
+import type { CardId } from '../../supabase/functions/_shared/game/cards.ts'
+import { buildMeld, type WildSide, wildSides } from '../../supabase/functions/_shared/game/melds.ts'
+import { OPENING_MINIMUM, RULE_MESSAGES, type Seat, teamOf } from '../../supabase/functions/_shared/game/round.ts'
+import type { MatchView } from '../../supabase/functions/_shared/game/view.ts'
+import type { TableView } from '../../supabase/functions/_shared/server/store.ts'
+import { CardFace } from '../components/Card.tsx'
+import { DiscardSheet } from '../components/DiscardPile.tsx'
+import { Hand } from '../components/Hand.tsx'
+import { Meld } from '../components/Meld.tsx'
+import { Regras } from '../components/Regras.tsx'
+import { points } from '../components/ScoreTable.tsx'
+import { Sheet } from '../components/Sheet.tsx'
+import { draftPoints, EMPTY_DRAFT, reconcile, stageMeld, toggle } from '../selection.ts'
+import type { TableHook } from '../useTable.ts'
+import { ResumoRodada } from './ResumoRodada.tsx'
+
+type Panel = 'discard' | 'menu' | 'rules' | 'annul' | null
+const NO_HAND: CardId[] = []
+
+export function Mesa({ table, view, match }: { table: TableHook; view: TableView; match: MatchView }) {
+  const { busy, send } = table
+  const me = view.mySeat
+  const base = me ?? 0
+  const myTeam = teamOf(base)
+  const teams = [myTeam, (1 - myTeam) as 0 | 1] as const
+  const hand = match.hand ?? NO_HAND
+
+  const [rawDraft, setDraft] = useState(EMPTY_DRAFT)
+  const draft = reconcile(rawDraft, hand)
+  const [panel, setPanel] = useState<Panel>(null)
+  const [localError, setLocalError] = useState<string | null>(null)
+  const [askSide, setAskSide] = useState<((side: WildSide) => void) | null>(null)
+
+  // Cartas que acabaram de chegar ficam marcadas até a mão mudar de novo.
+  const [known, setKnown] = useState<{ hand: CardId[]; fresh: CardId[] }>({ hand, fresh: [] })
+  if (known.hand.length !== hand.length || known.hand.some((c, i) => c !== hand[i])) {
+    const fresh = hand.filter((c) => !known.hand.includes(c))
+    setKnown({ hand, fresh: fresh.length === hand.length ? [] : fresh })
+  }
+
+  const member = (seat: number) => view.members.find((m) => m.id === view.seats[seat])
+  const nameOf = (seat: number) => member(seat)?.name ?? ''
+  const pairName = (team: number) => `${nameOf(team)} e ${nameOf(team + 2)}`
+  const names = me === null ? ([pairName(teams[0]), pairName(teams[1])] as const) : (['Nós', 'Eles'] as const)
+
+  const myTurn = me !== null && match.turn === me && match.status === 'playing'
+  const canDraw = myTurn && match.phase === 'draw' && !busy
+  const canPlay = myTurn && match.phase === 'play' && !busy
+  const mustOpen = me !== null && match.vulnerable[myTeam] && !match.opened[myTeam]
+  const staged = draftPoints(draft)
+  const error = localError ?? table.error
+
+  function clearErrors() {
+    setLocalError(null)
+    table.clearError()
+  }
+  function pick(card: CardId) {
+    clearErrors()
+    setDraft(toggle(draft, card))
+  }
+  /** Confere o jogo aqui mesmo e, se o curinga couber nas duas pontas, pergunta. */
+  function withSide(cards: CardId[], then: (side?: WildSide) => void) {
+    clearErrors()
+    const built = buildMeld('', cards)
+    if (typeof built === 'string') return setLocalError(RULE_MESSAGES[built])
+    if (wildSides(cards).length === 2) {
+      setAskSide(() => (side: WildSide) => { setAskSide(null); then(side) })
+    } else {
+      then()
+    }
+  }
+  const layDown = () => withSide(draft.selected, (side) => {
+    if (mustOpen) setDraft(stageMeld(draft, side))
+    else void send({ type: 'play', action: { type: 'meld', melds: [{ cards: draft.selected, side }] } })
+  })
+  const extend = (meldId: string, meldCards: CardId[]) => withSide([...meldCards, ...draft.selected], (side) => {
+    void send({ type: 'play', action: { type: 'extend', meldId, cards: draft.selected, side } })
+  })
+  function draw(from: 'stock' | 'discard') {
+    clearErrors()
+    setPanel(null)
+    void send({ type: 'play', action: { type: 'draw', from } })
+  }
+
+  const turnMember = member(match.turn)
+  const prompt = myTurn
+    ? match.phase === 'draw' ? 'Sua vez: compre do monte ou pegue o lixo'
+      : mustOpen && draft.melds.length > 0 ? `Separados: ${staged} de ${OPENING_MINIMUM} pontos`
+        : 'Baixe se quiser e descarte uma carta'
+    : turnMember && !turnMember.online ? `Vez de ${turnMember.name}, que está ausente. A mesa espera.` : `Vez de ${nameOf(match.turn)}`
+  const lastMove = match.lastMove && `${match.lastMove.seat === me ? 'Você' : nameOf(match.lastMove.seat)} ${match.lastMove.text}`
+
+  const player = (offset: number, place: string) => {
+    const seat = ((base + offset) % 4) as Seat
+    const m = member(seat)
+    const count = match.handCounts[seat]
+    return (
+      <div className={`player ${place} ${match.turn === seat && match.status === 'playing' ? 'turn' : ''} ${m?.online ? '' : 'away'}`}>
+        <strong>{nameOf(seat)}</strong>
+        <span>{count} {count === 1 ? 'carta' : 'cartas'}{m?.online ? '' : ', ausente'}</span>
+      </div>
+    )
+  }
+
+  const top = match.discard.at(-1)
+  return (
+    <main className="board">
+      <header className="scoreboard">
+        {teams.map((t, i) => (
+          <div key={t}><span>{names[i]}</span><strong>{points(match.scores[t])}</strong>{match.vulnerable[t] && <em>Vulnerável</em>}</div>
+        ))}
+        <button className="link" onClick={() => setPanel('menu')}>Menu</button>
+      </header>
+
+      <div className="players">
+        {player(1, 'left')}{player(2, 'top')}{player(3, 'right')}{me === null && player(0, 'bottom')}
+      </div>
+
+      <div className="felt">
+        {[1, 0].map((i) => {
+          const t = teams[i]
+          return (
+            <section key={t} aria-label={`Jogos na mesa: ${names[i]}`}>
+              <h2>{names[i]}{match.mortosTaken[t] > 0 && <small>{match.mortosTaken[t] === 1 ? 'pegou 1 morto' : 'pegou 2 mortos'}</small>}</h2>
+              <div className="melds">
+                {match.melds[t].length === 0 && <p className="note">Nada na mesa ainda</p>}
+                {match.melds[t].map((m) => (
+                  <Meld key={m.id} meld={m} onAdd={canPlay && t === myTeam && draft.selected.length > 0 ? () => extend(m.id, m.cards) : undefined} />
+                ))}
+              </div>
+            </section>
+          )
+        })}
+      </div>
+
+      <div className="piles">
+        <button className={`pile ${canDraw ? 'ready' : ''}`} disabled={!canDraw} onClick={() => draw('stock')}
+          aria-label={`Comprar do monte, ${match.stockCount} cartas`}>
+          <span className="card back" /><span>Monte<b>{match.stockCount}</b></span>
+        </button>
+        <div className="pile">
+          {match.mortosCount > 0 && <span className="card back" />}<span>Mortos<b>{match.mortosCount}</b></span>
+        </div>
+        <button className={`pile ${canDraw && top !== undefined ? 'ready' : ''}`} onClick={() => setPanel('discard')}
+          aria-label={`Ver o lixo, ${match.discard.length} cartas`}>
+          {top === undefined ? <span className="card none" /> : <CardFace card={top} />}<span>Lixo<b>{match.discard.length}</b></span>
+        </button>
+      </div>
+
+      <div className="status" aria-live="polite">
+        {error ? <p className="error" role="alert">{error}</p> : <p className={myTurn ? 'mine' : ''}>{prompt}</p>}
+        {lastMove && <small>{lastMove}</small>}
+      </div>
+
+      {me === null ? (
+        <p className="watch-note">Você está assistindo. As cartas das mãos ficam escondidas.</p>
+      ) : (
+        <footer className="mine-area">
+          {draft.melds.length > 0 && (
+            <div className="staged">
+              {draft.melds.map((m, i) => (
+                <button key={m.cards[0]} type="button" aria-label="Devolver este jogo para a mão"
+                  onClick={() => setDraft({ ...draft, melds: draft.melds.filter((_, j) => j !== i) })}>
+                  {m.cards.map((card) => <CardFace key={card} card={card} className="mini" />)}
+                </button>
+              ))}
+            </div>
+          )}
+          <Hand hand={hand} draft={draft} fresh={known.fresh} onToggle={pick} />
+          <div className="actions">
+            {mustOpen && (
+              <button disabled={!canPlay || staged < OPENING_MINIMUM} className="primary"
+                onClick={() => { clearErrors(); void send({ type: 'play', action: { type: 'meld', melds: draft.melds } }) }}>
+                Baixar ({staged} de {OPENING_MINIMUM})
+              </button>
+            )}
+            <button className={mustOpen ? '' : 'primary'} disabled={!canPlay || draft.selected.length < 3} onClick={layDown}>
+              {mustOpen ? 'Separar jogo' : 'Baixar jogo'}
+            </button>
+            <button className="discard" disabled={!canPlay || draft.selected.length !== 1}
+              onClick={() => { clearErrors(); void send({ type: 'play', action: { type: 'discard', card: draft.selected[0] } }) }}>
+              Descartar
+            </button>
+          </div>
+        </footer>
+      )}
+
+      {match.status === 'round_over' && (
+        <ResumoRodada match={match} teams={teams} names={names} canContinue={me !== null} busy={busy} error={table.error}
+          wentOutName={match.wentOut === null ? null : nameOf(match.wentOut)}
+          onNext={() => void send({ type: 'play', action: { type: 'next_round' } })} />
+      )}
+
+      {askSide && (
+        <Sheet title="Onde fica o curinga?" onClose={() => setAskSide(null)}>
+          <div className="row">
+            <button className="primary" onClick={() => askSide('low')}>Embaixo da sequência</button>
+            <button className="primary" onClick={() => askSide('high')}>Em cima da sequência</button>
+          </div>
+        </Sheet>
+      )}
+      {panel === 'discard' && (
+        <DiscardSheet cards={match.discard} canTake={canDraw} busy={busy} onTake={() => draw('discard')} onClose={() => setPanel(null)} />
+      )}
+      {panel === 'rules' && <Sheet title="Regras da mesa" onClose={() => setPanel(null)}><Regras /></Sheet>}
+      {panel === 'menu' && (
+        <Sheet title="Menu" onClose={() => setPanel(null)}>
+          <div className="menu">
+            <button onClick={() => setPanel('rules')}>Regras da mesa</button>
+            <Link href="/ranking" className="button">Ranking</Link>
+            <Link href="/" className="button">Início</Link>
+            {view.canAnnul && <button className="danger" onClick={() => setPanel('annul')}>Encerrar partida sem contar</button>}
+          </div>
+          {me !== null && <p className="note">Se você sair desta tela, a mesa espera e suas cartas ficam guardadas.</p>}
+        </Sheet>
+      )}
+      {panel === 'annul' && (
+        <Sheet title="Encerrar sem contar?" onClose={() => setPanel(null)}>
+          <p>A partida acaba agora para todos e não entra no ranking. Não dá para desfazer.</p>
+          {table.error && <p className="error" role="alert">{table.error}</p>}
+          <div className="row">
+            <button onClick={() => setPanel(null)}>Continuar jogando</button>
+            <button className="danger" disabled={busy} onClick={() => void send({ type: 'annul' })}>Encerrar partida</button>
+          </div>
+        </Sheet>
+      )}
+    </main>
+  )
+}
