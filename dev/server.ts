@@ -1,0 +1,47 @@
+// Servidor local: o mesmo handler de produção sobre um Postgres embutido. Código do grupo: "dev".
+import { PGlite } from '@electric-sql/pglite'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { cryptoRandomInt } from '../supabase/functions/_shared/game/cards.ts'
+import { pgliteDb } from '../supabase/functions/_shared/server/db.ts'
+import { createHandler } from '../supabase/functions/_shared/server/handler.ts'
+import { testDb } from '../tests/testdb.ts'
+
+const PORT = 8787
+const E2E = process.env.E2E === '1'
+const DATA = '.dev-data/db'
+
+async function openLocal() {
+  const fresh = !existsSync(DATA)
+  mkdirSync(DATA, { recursive: true })
+  const pg = await PGlite.create(DATA)
+  if (fresh) await pg.exec(readFileSync('supabase/migrations/0001_init.sql', 'utf8'))
+  return pgliteDb(pg)
+}
+
+const db = E2E ? (await testDb()).db : await openLocal()
+const handler = createHandler({
+  db, groupCode: 'dev', now: () => new Date(), rnd: cryptoRandomInt, notify: async () => {},
+})
+
+createServer(async (req, res) => {
+  const chunks: Buffer[] = []
+  for await (const chunk of req) chunks.push(chunk)
+  const body = Buffer.concat(chunks).toString('utf8')
+
+  // Só nos testes de navegador: lê e, se vier `state`, grava o estado de uma mesa.
+  if (E2E && req.url === '/__dev/state') {
+    const { tableId, state } = JSON.parse(body)
+    if (state) await db.query('update buraco.tables set state = $2, version = version + 1 where id = $1', [tableId, state])
+    const [row] = await db.query('select state, version from buraco.tables where id = $1', [tableId])
+    res.setHeader('content-type', 'application/json').end(JSON.stringify(row))
+    return
+  }
+
+  const response = await handler(new Request(`http://localhost:${PORT}${req.url}`, {
+    method: req.method,
+    headers: { authorization: req.headers.authorization ?? '' },
+    ...(req.method === 'POST' && { body }),
+  }))
+  res.writeHead(response.status, Object.fromEntries(response.headers)).end(await response.text())
+}).listen(PORT, () => console.log(`API local em http://localhost:${PORT}`))

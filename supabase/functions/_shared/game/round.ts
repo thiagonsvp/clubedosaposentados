@@ -131,7 +131,7 @@ function apply(r: Round, seat: Seat, a: Action): RuleError | null {
 
   switch (a.type) {
     case 'draw': {
-      if (r[a.from].length === 0) return 'PILE_EMPTY'
+      if ((a.from === 'stock' ? r.stock : r.discard).length === 0) return 'PILE_EMPTY'
       if (a.from === 'stock') {
         r.hands[seat].push(r.stock.pop()!)
       } else {

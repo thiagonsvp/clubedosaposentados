@@ -88,7 +88,7 @@ export function applyTable(t: TableState, actor: string, cmd: TableCommand, ctx:
     ({ ok: true, table: { ...t, ...over }, ...(ended && { ended }) })
 
   if (cmd.type === 'join') return join(t, actor, cmd.name)
-  if (!(actor in t.members)) return fail('NOT_MEMBER')
+  if (!Object.hasOwn(t.members, actor)) return fail('NOT_MEMBER')
 
   if (cmd.type === 'leave') {
     if (t.phase === 'playing' && t.seats.includes(actor)) return fail('MATCH_RUNNING')
@@ -116,7 +116,7 @@ export function applyTable(t: TableState, actor: string, cmd: TableCommand, ctx:
   switch (cmd.type) {
     case 'arrange': {
       const chosen = cmd.seats.filter((id) => id !== null)
-      if (cmd.seats.length !== 4 || new Set(chosen).size !== chosen.length || chosen.some((id) => !(id in t.members))) {
+      if (cmd.seats.length !== 4 || new Set(chosen).size !== chosen.length || chosen.some((id) => !Object.hasOwn(t.members, id))) {
         return fail('BAD_SEATS')
       }
       const displaced = t.seats.filter((id) => id !== null && !chosen.includes(id)) as string[]
@@ -141,7 +141,7 @@ export function applyTable(t: TableState, actor: string, cmd: TableCommand, ctx:
 }
 
 function join(t: TableState, actor: string, name: string): Result {
-  if (actor in t.members) return { ok: true, table: t }
+  if (Object.hasOwn(t.members, actor)) return { ok: true, table: t }
   const empty = Object.keys(t.members).length === 0
   const table = { ...t, ownerId: empty ? actor : t.ownerId, members: { ...t.members, [actor]: name } }
   const free = t.phase === 'lobby' ? t.seats.indexOf(null) : -1
