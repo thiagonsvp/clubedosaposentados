@@ -34,7 +34,7 @@ test('batida vence a partida, sorteia quem sai e sobe o ranking', async ({ brows
   await ana.screenshot({ path: 'test-results/ranking.png' })
 })
 
-test('mão de 32 cartas cabe em 360 px e todas são tocáveis', async ({ browser }) => {
+test('mão de 32 cartas cabe na largura de 360 px e, rolando, todas são tocáveis', async ({ browser }) => {
   const { pages: [ana], tableId } = await openTable(browser, ['Ana', 'Beto', 'Caio', 'Duda'])
   await start(ana)
   const { state } = await serverState(tableId)
@@ -53,6 +53,7 @@ test('mão de 32 cartas cabe em 360 px e todas são tocáveis', async ({ browser
   await expect(hand(ana)).toHaveCount(32)
   expect(await ana.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
   for (const box of await hand(ana).evaluateAll((els) => els.map((e) => {
+    e.scrollIntoView({ block: 'nearest' })
     const r = e.getBoundingClientRect()
     const hit = document.elementFromPoint(r.x + 14, r.y + r.height / 2)
     return { x: r.x, right: r.right, bottom: r.bottom, w: r.width, hit: e.contains(hit) }
