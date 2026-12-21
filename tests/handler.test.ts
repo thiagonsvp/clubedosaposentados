@@ -85,6 +85,20 @@ describe('acesso', () => {
     for (const body of bad) expect([body, (await raw(body, t)).status]).toEqual([body, 400])
     expect((await raw('{"op":"login","name":1}')).status).toBe(400)
   })
+  test('sair da conta cancela só a sessão deste aparelho', async () => {
+    const { tokens: [t] } = await setup(['Ana'], false)
+    const other = (await api('login', { name: 'Ana', pin: '1234' })).data.token
+    expect(await api('logout', {}, t)).toEqual({ ok: true, data: null })
+    expect((await api('myTables', {}, t)).error?.code).toBe('UNAUTHENTICATED')
+    expect((await api('myTables', {}, other)).ok).toBe(true)
+  })
+  test('sessão vale 180 dias', async () => {
+    const { tokens: [t] } = await setup(['Ana'], false)
+    await db.query("update buraco.sessions set created_at = now() - interval '179 days'")
+    expect((await api('myTables', {}, t)).ok).toBe(true)
+    await db.query("update buraco.sessions set created_at = now() - interval '181 days'")
+    expect((await api('myTables', {}, t)).error?.code).toBe('UNAUTHENTICATED')
+  })
   test('mesa inexistente', async () => {
     const { tokens: [t] } = await setup(['Ana'], false)
     expect((await api('view', { tableId: crypto.randomUUID() }, t)).error?.code).toBe('TABLE_NOT_FOUND')

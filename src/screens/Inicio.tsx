@@ -24,11 +24,18 @@ export function Inicio({ session }: { session: Session }) {
     }
   }
 
+  /** Mesmo sem conexão, este aparelho esquece o login. */
+  async function logout() {
+    setBusy(true)
+    await call('logout').catch(() => {})
+    setSession(null)
+  }
+
   return (
     <main className="page">
       <header className="page-head">
         <h1>Olá, {session.name}</h1>
-        <button className="link" onClick={() => setSession(null)}>Sair da conta</button>
+        <button className="link" onClick={logout} disabled={busy}>Sair da conta</button>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row">

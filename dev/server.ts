@@ -7,7 +7,7 @@ import { pgliteDb } from '../supabase/functions/_shared/server/db.ts'
 import { createHandler } from '../supabase/functions/_shared/server/handler.ts'
 import { testDb } from '../tests/testdb.ts'
 
-const PORT = 8787
+const PORT = Number(process.env.PORT ?? 8787)
 const E2E = process.env.E2E === '1'
 const DATA = '.dev-data/db'
 

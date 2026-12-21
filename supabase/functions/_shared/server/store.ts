@@ -152,7 +152,7 @@ export async function runCommand(db: Db, input: CommandInput, actor: Actor, now:
     const ctx = await context(sql, tableId, now, rnd)
     if (repeated) return { view: toView(tableId, row, actor.playerId, ctx), changed: null }
     if (!free && input.version !== row.version) {
-      throw new ApiError('STALE_VERSION', 'A mesa mudou enquanto você jogava. Confira e tente de novo.', 409)
+      throw new ApiError('STALE_VERSION', 'A mesa mudou neste instante. Confira e tente de novo.', 409)
     }
 
     const res = applyTable(row.state, actor.playerId, cmd, ctx)

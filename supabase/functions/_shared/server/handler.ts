@@ -1,5 +1,5 @@
 import type { RandomInt } from '../game/cards.ts'
-import { ApiError, authenticate, login, register } from './auth.ts'
+import { ApiError, authenticate, login, logout, register } from './auth.ts'
 import type { Db } from './db.ts'
 import { badRequest, integer, object, parseCommand, text, uuid } from './parse.ts'
 import { createTable, myTables, ranking, runCommand, viewTable } from './store.ts'
@@ -37,8 +37,12 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
       return { ...(await login(db, { name: text(body.name), pin: text(body.pin) }, now)), groupCode }
     }
 
-    const actor = await authenticate(db, (req.headers.get('authorization') ?? '').replace(/^Bearer /, ''))
+    const token = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '')
+    const actor = await authenticate(db, token)
     switch (body.op) {
+      case 'logout':
+        await logout(db, token)
+        return null
       case 'createTable':
         return createTable(db, actor, now)
       case 'myTables':

@@ -112,10 +112,14 @@ export async function authenticate(db: Db, token: string): Promise<{ playerId: s
   const [row] = token
     ? await db.query<{ playerId: string; name: string }>(
       `select p.id as "playerId", p.name from buraco.sessions s join buraco.players p on p.id = s.player_id
-       where s.token_hash = $1`, [await sha256(token)])
+       where s.token_hash = $1 and s.created_at > now() - interval '180 days'`, [await sha256(token)])
     : []
   if (!row) throw new ApiError('UNAUTHENTICATED', 'Entre de novo para continuar.', 401)
   return row
+}
+
+export async function logout(db: Db, token: string): Promise<void> {
+  await db.query('delete from buraco.sessions where token_hash = $1', [await sha256(token)])
 }
 
 export async function resetPin(db: Db, name: string, pin: string): Promise<void> {
