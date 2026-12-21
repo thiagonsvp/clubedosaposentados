@@ -94,9 +94,12 @@ export function applyTable(t: TableState, actor: string, cmd: TableCommand, ctx:
     if (t.phase === 'playing' && t.seats.includes(actor)) return fail('MATCH_RUNNING')
     const { [actor]: _, ...members } = t.members
     const rest = Object.keys(members)
+    // Na sala, o lugar que vagou é de quem espera há mais tempo e está presente.
+    const heir = t.seats.includes(actor) ? t.queue.find((id) => ctx.presence.get(id)?.online) ?? null : null
     const ownerId = t.ownerId === actor ? longestOnline(rest, ctx) ?? rest[0] ?? actor : t.ownerId
     return done({
-      members, ownerId, seats: t.seats.map((id) => (id === actor ? null : id)), queue: t.queue.filter((id) => id !== actor),
+      members, ownerId, seats: t.seats.map((id) => (id === actor ? heir : id)),
+      queue: t.queue.filter((id) => id !== actor && id !== heir),
     })
   }
 
@@ -144,7 +147,8 @@ function join(t: TableState, actor: string, name: string): Result {
   if (Object.hasOwn(t.members, actor)) return { ok: true, table: t }
   const empty = Object.keys(t.members).length === 0
   const table = { ...t, ownerId: empty ? actor : t.ownerId, members: { ...t.members, [actor]: name } }
-  const free = t.phase === 'lobby' ? t.seats.indexOf(null) : -1
+  // Com gente esperando, quem chega entra no fim da fila, mesmo havendo lugar vago.
+  const free = t.phase === 'lobby' && t.queue.length === 0 ? t.seats.indexOf(null) : -1
   if (free < 0) return { ok: true, table: { ...table, queue: [...t.queue, actor] } }
   return { ok: true, table: { ...table, seats: t.seats.map((id, i) => (i === free ? actor : id)) } }
 }

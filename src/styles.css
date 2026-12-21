@@ -117,7 +117,7 @@ button.person:disabled { opacity: 1; }
 
 /* Mesa de jogo */
 .board {
-  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; height: 100dvh; width: min(100%, 68rem);
+  display: grid; grid-template-rows: auto auto minmax(9.5rem, 1fr) auto auto auto; height: 100dvh; width: min(100%, 68rem);
   margin: 0 auto; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
 }
 .scoreboard { display: flex; align-items: center; gap: 1rem; padding: .125rem .75rem; background: var(--felt-deep); }
@@ -164,7 +164,8 @@ button.person:disabled { opacity: 1; }
 .hand-card.fresh .card { background: #fff3c4; }
 .staged { display: flex; flex-wrap: wrap; gap: .5rem; }
 .staged button { gap: 1px; padding: 3px; border-style: dashed; border-color: var(--yellow); }
-.actions { display: flex; gap: .5rem; }
+/* Em tela baixa com mão grande a página rola, e os botões continuam à mão. */
+.actions { position: sticky; bottom: 0; display: flex; gap: .5rem; padding-block: .25rem; background: var(--felt-deep); }
 .actions button { flex: 1; padding-inline: .5rem; }
 .actions .discard:not(:disabled) { background: var(--paper); border-color: var(--paper); color: var(--ink); }
 

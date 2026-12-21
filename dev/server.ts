@@ -9,6 +9,7 @@ import { testDb } from '../tests/testdb.ts'
 
 const PORT = Number(process.env.PORT ?? 8787)
 const E2E = process.env.E2E === '1'
+const PAGE = 'http://localhost:5173/#g=dev'
 const DATA = '.dev-data/db'
 
 async function openLocal() {
@@ -25,6 +26,11 @@ const handler = createHandler({
 })
 
 createServer(async (req, res) => {
+  // Quem abre este endereço no navegador quer o jogo, não o servidor.
+  if (req.method === 'GET') {
+    res.writeHead(302, { location: PAGE }).end()
+    return
+  }
   const chunks: Buffer[] = []
   for await (const chunk of req) chunks.push(chunk)
   const body = Buffer.concat(chunks).toString('utf8')
@@ -44,4 +50,4 @@ createServer(async (req, res) => {
     ...(req.method === 'POST' && { body }),
   }))
   res.writeHead(response.status, Object.fromEntries(response.headers)).end(await response.text())
-}).listen(PORT, () => console.log(`API local em http://localhost:${PORT}`))
+}).listen(PORT, () => console.log(`Servidor ligado. Em outro terminal, rode "npm run dev" e abra ${PAGE}`))

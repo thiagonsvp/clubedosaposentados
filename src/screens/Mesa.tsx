@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'wouter'
+import { Link, useLocation } from 'wouter'
 import type { CardId } from '../../supabase/functions/_shared/game/cards.ts'
 import { buildMeld, type WildSide, wildSides } from '../../supabase/functions/_shared/game/melds.ts'
 import { OPENING_MINIMUM, RULE_MESSAGES, type Seat, teamOf } from '../../supabase/functions/_shared/game/round.ts'
@@ -28,7 +28,12 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
   const hand = match.hand ?? NO_HAND
 
   const [rawDraft, setDraft] = useState(EMPTY_DRAFT)
-  const draft = reconcile(rawDraft, hand)
+  const [round, setRound] = useState(match.roundNumber)
+  // Grava o rascunho corrigido: uma carta que saiu e voltou não pode vir selecionada.
+  const draft = round === match.roundNumber ? reconcile(rawDraft, hand) : EMPTY_DRAFT
+  if (round !== match.roundNumber) setRound(match.roundNumber)
+  if (draft !== rawDraft) setDraft(draft)
+  const [, go] = useLocation()
   const [panel, setPanel] = useState<Panel>(null)
   const [localError, setLocalError] = useState<string | null>(null)
   const [askSide, setAskSide] = useState<((side: WildSide) => void) | null>(null)
@@ -150,7 +155,8 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
       </div>
 
       <div className="status" aria-live="polite">
-        {error ? <p className="error" role="alert">{error}</p> : <p className={myTurn ? 'mine' : ''}>{prompt}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+        <p className={myTurn ? 'mine' : ''}>{prompt}</p>
         {lastMove && <small>{lastMove}</small>}
       </div>
 
@@ -211,6 +217,9 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
             <button onClick={() => setPanel('rules')}>Regras da mesa</button>
             <Link href="/ranking" className="button">Ranking</Link>
             <Link href="/" className="button">Início</Link>
+            {me === null && (
+              <button disabled={busy} onClick={async () => { if (await send({ type: 'leave' })) go('/') }}>Sair da mesa</button>
+            )}
             {view.canAnnul && <button className="danger" onClick={() => setPanel('annul')}>Encerrar partida sem contar</button>}
           </div>
           {me !== null && <p className="note">Se você sair desta tela, a mesa espera e suas cartas ficam guardadas.</p>}

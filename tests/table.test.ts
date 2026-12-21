@@ -51,6 +51,12 @@ describe('entrar', () => {
     const t = withPlayers('ab')
     expect(run(t, 'b', { type: 'join', name: 'B' }).table).toEqual(t)
   })
+  test('lugar que vaga é de quem já esperava, não de quem acabou de chegar', () => {
+    const t = run(withPlayers('abcdef'), 'b', { type: 'leave' }, ctx({ e: away(1) })).table
+    expect([t.seats, t.queue]).toEqual([['a', 'f', 'c', 'd'], ['e']])
+    const open = run(withPlayers('abcde'), 'a', { type: 'arrange', seats: ['a', null, 'c', 'd'] }).table
+    expect(run(open, 'f', { type: 'join', name: 'F' }).table).toMatchObject({ seats: ['a', null, 'c', 'd'], queue: ['e', 'b', 'f'] })
+  })
   test('no meio da partida vai para a fila', () => {
     const t = run(started(), 'e', { type: 'join', name: 'E' }).table
     expect([t.queue, t.phase]).toEqual([['e'], 'playing'])

@@ -10,6 +10,17 @@ export function MesaRoute({ id, me }: { id: string; me: string }) {
   const [seen, setSeen] = useState<string | null>(null)
   const { view, error } = table
 
+  if (table.gone) {
+    return (
+      <main className="page">
+        <h1>Você saiu desta mesa</h1>
+        <div className="row">
+          <button className="primary" onClick={() => void table.rejoin()}>Entrar de novo</button>
+          <Link href="/" className="button">Ir para o início</Link>
+        </div>
+      </main>
+    )
+  }
   if (!view) {
     return (
       <main className="page">

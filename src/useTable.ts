@@ -32,7 +32,7 @@ export function useTable(tableId: string) {
     }
   }, [sync, tableId])
 
-  return { ...state, send: sync.send, clearError: sync.clearError }
+  return { ...state, send: sync.send, clearError: sync.clearError, rejoin: sync.rejoin }
 }
 
 export type TableHook = ReturnType<typeof useTable>

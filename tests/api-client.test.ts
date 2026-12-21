@@ -71,6 +71,49 @@ describe('sincronização da mesa', () => {
   })
 })
 
+describe('sair em outro aparelho', () => {
+  test('a tela que ficou aberta não entra de novo sozinha; só se a pessoa pedir', async () => {
+    const s = createTableSync('t', server(view(3), new ApiClientError('NOT_MEMBER', ''), view(6)))
+    await s.refresh()
+    await s.refresh()
+    await s.refresh()
+    expect(sent.map((x) => x.op)).toEqual(['view', 'view'])
+    expect(s.get().gone).toBe(true)
+    await s.rejoin()
+    expect(sent[2]).toMatchObject({ op: 'command', cmd: { type: 'join' } })
+    expect(s.get()).toMatchObject({ gone: false, view: { version: 6 } })
+  })
+})
+
+describe('avisos de erro', () => {
+  test('erro ao buscar some quando a busca seguinte funciona', async () => {
+    const s = createTableSync('t', server(offline(), view(3), new ApiClientError('INTERNAL', 'Algo deu errado.'), view(3)))
+    await s.refresh()
+    expect(s.get().error).toBe('Sem conexão.')
+    await s.refresh()
+    expect(s.get().error).toBeNull()
+    await s.refresh()
+    expect(s.get().error).toBe('Algo deu errado.')
+    await s.refresh()
+    expect(s.get().error).toBeNull()
+  })
+  test('erro de jogada fica até a mesa mudar', async () => {
+    const s = createTableSync('t', server(view(3), new ApiClientError('NEEDS_75', 'Faltam pontos.'), view(3), view(4)))
+    await s.refresh()
+    await s.send({ type: 'start' })
+    await s.refresh()
+    expect(s.get().error).toBe('Faltam pontos.')
+    await s.refresh()
+    expect(s.get().error).toBeNull()
+  })
+  test('dois tocam em Próxima rodada juntos: o segundo não vê erro', async () => {
+    const s = createTableSync('t', server(view(3), new ApiClientError('STALE_VERSION', 'A mesa mudou.'), view(4)))
+    await s.refresh()
+    expect(await s.send({ type: 'play', action: { type: 'next_round' } })).toBe(true)
+    expect(s.get()).toMatchObject({ error: null, view: { version: 4 } })
+  })
+})
+
 describe('chamada à API', () => {
   const reply = (status: number, body: object) => async () => new Response(JSON.stringify(body), { status })
   test('devolve os dados e manda o token', async () => {

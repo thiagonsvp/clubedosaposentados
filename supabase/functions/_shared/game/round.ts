@@ -1,4 +1,4 @@
-import { type CardId, type RandomInt, shuffledDeck, valueOf } from './cards.ts'
+import { type CardId, type RandomInt, rankOf, shuffledDeck, valueOf } from './cards.ts'
 import { buildMeld, isCleanCanasta, type Meld, type MeldError, meldBonus, type WildSide } from './melds.ts'
 
 export type Seat = 0 | 1 | 2 | 3
@@ -37,7 +37,7 @@ export type Action =
 export type RuleError =
   | MeldError
   | 'NOT_YOUR_TURN' | 'WRONG_PHASE' | 'CARD_NOT_IN_HAND' | 'PILE_EMPTY' | 'NOT_YOUR_MELD'
-  | 'NEEDS_75' | 'SAME_CARD_BACK' | 'CANNOT_EMPTY_HAND' | 'WOULD_BE_STUCK'
+  | 'NATURAL_TWO' | 'NEEDS_75' | 'SAME_CARD_BACK' | 'CANNOT_EMPTY_HAND' | 'WOULD_BE_STUCK'
 
 export const RULE_MESSAGES: Record<RuleError, string> = {
   TOO_SHORT: 'Um jogo precisa de pelo menos 3 cartas.',
@@ -48,6 +48,7 @@ export const RULE_MESSAGES: Record<RuleError, string> = {
   CARD_NOT_IN_HAND: 'Essa carta não está na sua mão.',
   PILE_EMPTY: 'Não há cartas para comprar aí.',
   NOT_YOUR_MELD: 'Esse jogo não é da sua dupla.',
+  NATURAL_TWO: 'Assim o 2 natural desse jogo viraria curinga e sujaria o jogo.',
   NEEDS_75: 'Vocês estão vulneráveis: a primeira baixada precisa somar 75 pontos.',
   SAME_CARD_BACK: 'Você pegou essa carta sozinha do lixo e não pode devolvê-la na mesma vez.',
   CANNOT_EMPTY_HAND: 'Você ainda não pode ficar sem cartas: falta poder pegar o morto ou bater.',
@@ -166,6 +167,7 @@ function apply(r: Round, seat: Seat, a: Action): RuleError | null {
       if (!left) return 'CARD_NOT_IN_HAND'
       const built = buildMeld(a.meldId, [...r.melds[team][at].cards, ...a.cards], a.side)
       if (typeof built === 'string') return built
+      if (displacesNaturalTwo(r.melds[team][at], built)) return 'NATURAL_TWO'
       r.melds[team][at] = built
       r.hands[seat] = left
       return settleAfterMeld(r, seat)
@@ -204,6 +206,13 @@ function cloneRound(r: Round): Round {
     mortosTaken: [...r.mortosTaken],
     opened: [...r.opened],
   }
+}
+
+/** O 2 que já está no próprio lugar não sai dele para cobrir uma falta. */
+export function displacesNaturalTwo(before: Meld, after: Meld): boolean {
+  if (after.wildIndex === null) return false
+  const at = before.cards.indexOf(after.cards[after.wildIndex])
+  return at >= 0 && at !== before.wildIndex && rankOf(before.cards[at]) === 2
 }
 
 export function applyAction(r: Round, seat: Seat, a: Action): Result {

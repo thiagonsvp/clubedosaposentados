@@ -14,5 +14,5 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "tests", "dev", "scripts", "e2e", "supabase/functions/_shared", "*.ts"]
+  "include": ["src", "tests", "dev", "scripts", "e2e", "supabase/functions", "*.ts"]
 }

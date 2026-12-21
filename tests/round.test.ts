@@ -111,6 +111,17 @@ describe('baixar', () => {
     const r = round({ melds: [[], [meld('x', '7H 8H 9H')]] })
     expect(err(r, { type: 'extend', meldId: 'x', cards: cs('6H') })).toBe('NOT_YOUR_MELD')
   })
+  test('o 2 natural de um jogo não vira curinga ao aumentar', () => {
+    const r = round({ melds: [[meld('x', '2H 3H 4H 5H 6H 7H 8H')], []], hands: [cs('9H 10H KS QS 2C'), [], [], []] })
+    expect(err(r, { type: 'extend', meldId: 'x', cards: cs('10H') })).toBe('NATURAL_TWO')
+    expect(play(r, { type: 'extend', meldId: 'x', cards: cs('9H 10H') }).melds[0][0].wildIndex).toBeNull()
+    // Sujar de propósito, com outro 2, continua valendo.
+    expect(play(r, { type: 'extend', meldId: 'x', cards: cs('2C 10H') }).melds[0][0]).toMatchObject({ low: 2, wildIndex: 7 })
+  })
+  test('o curinga ainda pode virar natural', () => {
+    const r = round({ melds: [[meld('x', '3H 4H 2H 6H')], []], hands: [cs('5H KS QS'), [], [], []] })
+    expect(play(r, { type: 'extend', meldId: 'x', cards: cs('5H') }).melds[0][0]).toMatchObject({ low: 2, wildIndex: null })
+  })
   test('é tudo ou nada', () => {
     const r = round({ hands: [cs('4H 5H 6H 9S KS JS'), [], [], []] })
     const a: Action = { type: 'meld', melds: [{ cards: cs('4H 5H 6H') }, { cards: cs('9S KS JS') }] }
