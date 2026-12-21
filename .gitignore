@@ -1,0 +1,7 @@
+node_modules
+dist
+.env*
+.dev-data
+.superpowers
+test-results
+playwright-report
