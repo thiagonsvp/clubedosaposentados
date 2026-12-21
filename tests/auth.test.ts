@@ -53,6 +53,13 @@ describe('entrada', () => {
     expect(await code(login(db, { name: 'Ana', pin: '9999' }, later(16)))).toBe('BAD_LOGIN')
     expect(await code(login(db, { name: 'Ana', pin: '1234' }, later(16)))).toBeNull()
   })
+  test('tentativas ao mesmo tempo não passam do limite', async () => {
+    await reg('Ana')
+    const pins = [...Array(9).fill('9999'), '1234']
+    const codes = await Promise.all(pins.map((pin) => code(login(db, { name: 'Ana', pin }, T0))))
+    expect(codes.filter((c) => c === 'BAD_LOGIN')).toHaveLength(5)
+    expect(codes.filter((c) => c === 'LOCKED')).toHaveLength(5)
+  })
   test('acertar zera a contagem', async () => {
     await reg('Ana')
     for (let round = 0; round < 2; round++) {

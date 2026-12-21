@@ -106,26 +106,23 @@ async function register(db, input, env, now) {
 let decoy;
 async function login(db, input, now) {
 	const wrong = () => new ApiError("BAD_LOGIN", "Nome ou senha incorretos.", 401);
-	const [player] = await db.query("select id, name, pin_hash, locked_until from public.buraco_players where name_key = $1", [nameKey(input.name)]);
-	if (!player) {
+	const key = nameKey(input.name);
+	if ((await db.query("select 1 from public.buraco_players where name_key = $1", [key])).length === 0) {
 		await verifyPin(input.pin, await (decoy ??= hashPin("decoy")));
 		throw wrong();
 	}
-	if (player.locked_until && player.locked_until > now) throw new ApiError("LOCKED", "Muitas tentativas erradas. Tente de novo em 15 minutos.", 429);
-	if (!await verifyPin(input.pin, player.pin_hash)) {
-		await db.query(`update public.buraco_players p set
-         failed_attempts = n.failures,
-         locked_until = case when n.failures >= $3 then $4::timestamptz end
-       from (select id, case when locked_until is null then failed_attempts else 0 end + 1 as failures
-             from public.buraco_players where id = $1 and (locked_until is null or locked_until <= $2::timestamptz) for update) n
-       where p.id = n.id`, [
-			player.id,
-			now,
-			MAX_FAILURES,
-			new Date(now.getTime() + LOCK_MS)
-		]);
-		throw wrong();
-	}
+	const [player] = await db.query(`update public.buraco_players set
+       failed_attempts = case when locked_until is null then failed_attempts else 0 end + 1,
+       locked_until = case when locked_until is null and failed_attempts + 1 >= $3 then $4::timestamptz end
+     where name_key = $1 and (locked_until is null or locked_until <= $2::timestamptz)
+     returning id, name, pin_hash`, [
+		key,
+		now,
+		MAX_FAILURES,
+		new Date(now.getTime() + LOCK_MS)
+	]);
+	if (!player) throw new ApiError("LOCKED", "Muitas tentativas erradas. Tente de novo em 15 minutos.", 429);
+	if (!await verifyPin(input.pin, player.pin_hash)) throw wrong();
 	await db.query("update public.buraco_players set failed_attempts = 0, locked_until = null where id = $1", [player.id]);
 	return openSession(db, player.id, player.name);
 }
