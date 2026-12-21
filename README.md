@@ -48,5 +48,5 @@ No plano gratuito, o Supabase pode pausar o banco depois de um tempo sem uso. Ab
 - `supabase/functions/_shared/game`: regras, sem rede nem banco.
 - `supabase/functions/_shared/table`: sala, fila e sorteio.
 - `supabase/functions/_shared/server`: contas, banco e o que cada pessoa pode ver.
-- `supabase/functions/api`: publica isso como Edge Function.
+- `supabase/functions/buraco`: publica isso como Edge Function. `npm run build:vps` gera o arquivo único `deploy/buraco/index.ts` para o Supabase da VPS.
 - `src`: as telas.

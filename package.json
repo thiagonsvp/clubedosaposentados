@@ -8,6 +8,7 @@
     "dev": "vite",
     "dev:api": "node dev/server.ts",
     "build": "vite build",
+    "build:vps": "node deploy/build.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test"

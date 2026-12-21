@@ -18,7 +18,7 @@ const db = postgresDb(env('SUPABASE_DB_URL'))
 
 Deno.serve(createHandler({
   db,
-  groupCode: env('GROUP_CODE'),
+  groupCode: env('BURACO_GROUP_CODE'),
   now: () => new Date(),
   rnd: cryptoRandomInt,
   // Vai só o número da versão: cada tela busca a própria visão. Não atrasa a resposta de quem jogou.

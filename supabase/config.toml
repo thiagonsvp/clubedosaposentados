@@ -1,6 +1,6 @@
 project_id = "buraco-online"
 
 # A função confere a própria sessão (nome e senha do jogo), então não usa o JWT do Supabase.
-[functions.api]
+[functions.buraco]
 verify_jwt = false
-import_map = "./functions/api/deno.json"
+import_map = "./functions/buraco/deno.json"
