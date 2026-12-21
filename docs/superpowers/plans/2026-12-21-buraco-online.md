@@ -277,7 +277,7 @@ Migração: schema `buraco` (não exposto na API do Supabase), RLS ligado em tod
 
 - [ ] **Step 1:** ler a skill `supabase:supabase-postgres-best-practices` antes de escrever o SQL.
 - [ ] **Step 2: Testes que falham,** com PGlite em memória e a migração real:
-  - Schema: a migração aplica; todas as tabelas de `buraco` têm RLS e zero policies.
+  - Schema: a migração aplica; todas as tabelas `buraco_*` têm RLS e zero policies.
   - Registro: código errado dá BAD_GROUP_CODE; senha de 3 caracteres dá PIN_TOO_SHORT; nome de 2 a 20 caracteres, senão BAD_NAME.
   - Depois de "Ana", registrar "ana " ou "ANA" dá NAME_TAKEN, e login com "ana" funciona.
   - Senha e token não aparecem em texto puro no banco.

@@ -25,7 +25,7 @@ beforeEach(async () => {
   clock = T0
   notified = []
   notifyFails = false
-  await db.query('truncate buraco.players, buraco.tables, buraco.matches cascade')
+  await db.query('truncate public.buraco_players, public.buraco_tables, public.buraco_matches cascade')
 })
 
 async function raw(body: string, token?: string) {
@@ -52,8 +52,8 @@ async function setup(names: string[], start = true) {
   return { people, tokens, tableId: tableId as string, view }
 }
 const stateOf = async (id: string) =>
-  (await db.query<{ state: TableState; version: number }>('select state, version from buraco.tables where id = $1', [id]))[0]
-const setState = (id: string, state: TableState) => db.query('update buraco.tables set state = $2 where id = $1', [id, state])
+  (await db.query<{ state: TableState; version: number }>('select state, version from public.buraco_tables where id = $1', [id]))[0]
+const setState = (id: string, state: TableState) => db.query('update public.buraco_tables set state = $2 where id = $1', [id, state])
 const FOUR = ['Ana', 'Beto', 'Caio', 'Duda']
 
 describe('acesso', () => {
@@ -94,9 +94,9 @@ describe('acesso', () => {
   })
   test('sessão vale 180 dias', async () => {
     const { tokens: [t] } = await setup(['Ana'], false)
-    await db.query("update buraco.sessions set created_at = now() - interval '179 days'")
+    await db.query("update public.buraco_sessions set created_at = now() - interval '179 days'")
     expect((await api('myTables', {}, t)).ok).toBe(true)
-    await db.query("update buraco.sessions set created_at = now() - interval '181 days'")
+    await db.query("update public.buraco_sessions set created_at = now() - interval '181 days'")
     expect((await api('myTables', {}, t)).error?.code).toBe('UNAUTHENTICATED')
   })
   test('mesa inexistente', async () => {
@@ -166,7 +166,7 @@ describe('presença', () => {
     const { tokens, tableId, people } = await setup(['Ana', 'Beto'], false)
     const beto = async () => (await api('view', { tableId }, tokens[0])).data.members.find((m: any) => m.id === people[1].playerId).online
     const since = async () => (await db.query<{ s: Date }>(
-      'select connected_since s from buraco.table_members where player_id = $1', [people[1].playerId]))[0].s.getTime()
+      'select connected_since s from public.buraco_table_members where player_id = $1', [people[1].playerId]))[0].s.getTime()
     clock = T0 + 25_000
     expect([await beto(), await since()]).toEqual([true, T0])
     clock = T0 + 26_000
@@ -202,8 +202,8 @@ describe('fim e ranking', () => {
     const { tokens, tableId, view } = await nearEnd([...FOUR, 'Eva'])
     const r = await send(tokens[0], tableId, view.version, { type: 'play', action: { type: 'discard', card: c('9S') } })
     expect(r.data).toMatchObject({ phase: 'lobby', match: null, lastResult: { scores: [3340, 0] } })
-    expect(await db.query('select status, score_a, score_b from buraco.matches')).toEqual([{ status: 'finished', score_a: 3340, score_b: 0 }])
-    expect(await db.query('select 1 from buraco.match_players')).toHaveLength(4)
+    expect(await db.query('select status, score_a, score_b from public.buraco_matches')).toEqual([{ status: 'finished', score_a: 3340, score_b: 0 }])
+    expect(await db.query('select 1 from public.buraco_match_players')).toHaveLength(4)
     const ranking = (await api('ranking', {}, tokens[4])).data
     expect(ranking.map((x: any) => [x.name, x.wins, x.matches, x.rate])).toEqual([
       ['Ana', 1, 1, 1], ['Caio', 1, 1, 1], ['Beto', 0, 1, 0], ['Duda', 0, 1, 0], ['Eva', 0, 0, 0],
@@ -213,16 +213,16 @@ describe('fim e ranking', () => {
     const { tokens, tableId, view } = await setup(FOUR)
     const r = await send(tokens[0], tableId, view.version, { type: 'annul' })
     expect(r.data).toMatchObject({ phase: 'lobby', match: null })
-    expect(await db.query('select status from buraco.matches')).toEqual([{ status: 'annulled' }])
+    expect(await db.query('select status from public.buraco_matches')).toEqual([{ status: 'annulled' }])
     expect((await api('ranking', {}, tokens[0])).data.every((x: any) => x.matches === 0)).toBe(true)
   })
   test('empate em vitórias: maior aproveitamento primeiro', async () => {
     const { people, tokens } = await setup(FOUR, false)
     const add = (won: number, lost: number, playerId: string) => db.query(
-      `with m as (insert into buraco.matches (status, score_a, score_b, ended_at)
+      `with m as (insert into public.buraco_matches (status, score_a, score_b, ended_at)
          select 'finished', 0, 0, now() from generate_series(1, $1::int) returning id),
        n as (select id, row_number() over () as i from m)
-       insert into buraco.match_players select id, $3::uuid, 0, i <= $2::int from n`, [won + lost, won, playerId])
+       insert into public.buraco_match_players select id, $3::uuid, 0, i <= $2::int from n`, [won + lost, won, playerId])
     await add(2, 2, people[0].playerId)
     await add(2, 0, people[1].playerId)
     await add(3, 9, people[2].playerId)

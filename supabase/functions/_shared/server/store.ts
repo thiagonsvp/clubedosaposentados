@@ -55,14 +55,14 @@ interface Row { state: TableState; version: number }
 
 async function loadTable(sql: Sql, id: string, lock = false): Promise<Row> {
   const [row] = await sql.query<Row>(
-    `select state, version from buraco.tables where id = $1 ${lock ? 'for update' : ''}`, [id])
+    `select state, version from public.buraco_tables where id = $1 ${lock ? 'for update' : ''}`, [id])
   if (!row) throw new ApiError('TABLE_NOT_FOUND', 'Essa mesa não existe mais.', 404)
   return row
 }
 
 async function touch(sql: Sql, tableId: string, playerId: string, now: Date): Promise<void> {
   await sql.query(
-    `insert into buraco.table_members as m (table_id, player_id, last_seen, connected_since) values ($1, $2, $3, $3)
+    `insert into public.buraco_table_members as m (table_id, player_id, last_seen, connected_since) values ($1, $2, $3, $3)
      on conflict (table_id, player_id) do update set
        connected_since = case when m.last_seen < $4::timestamptz then excluded.last_seen else m.connected_since end,
        last_seen = excluded.last_seen`,
@@ -71,7 +71,7 @@ async function touch(sql: Sql, tableId: string, playerId: string, now: Date): Pr
 
 async function context(sql: Sql, tableId: string, now: Date, rnd: RandomInt): Promise<Ctx> {
   const rows = await sql.query<{ player_id: string; last_seen: Date; connected_since: Date }>(
-    'select player_id, last_seen, connected_since from buraco.table_members where table_id = $1', [tableId])
+    'select player_id, last_seen, connected_since from public.buraco_table_members where table_id = $1', [tableId])
   return {
     now: now.getTime(),
     rnd,
@@ -106,7 +106,7 @@ function toView(id: string, { state: t, version }: Row, playerId: string, ctx: C
 export async function createTable(db: Db, actor: Actor, now: Date): Promise<{ tableId: string }> {
   return db.tx(async (sql) => {
     const [{ id }] = await sql.query<{ id: string }>(
-      'insert into buraco.tables (state, created_at, updated_at) values ($1, $2, $2) returning id',
+      'insert into public.buraco_tables (state, created_at, updated_at) values ($1, $2, $2) returning id',
       [newTable(actor.playerId, actor.name), now])
     await touch(sql, id, actor.playerId, now)
     return { tableId: id }
@@ -116,7 +116,7 @@ export async function createTable(db: Db, actor: Actor, now: Date): Promise<{ ta
 export async function myTables(db: Db, actor: Actor): Promise<{ id: string; phase: string; names: string[] }[]> {
   const rows = await db.query<{ id: string; phase: string; members: Record<string, string> }>(
     `select t.id, t.state->>'phase' as phase, t.state->'members' as members
-     from buraco.table_members m join buraco.tables t on t.id = m.table_id
+     from public.buraco_table_members m join public.buraco_tables t on t.id = m.table_id
      where m.player_id = $1 order by t.updated_at desc limit 20`, [actor.playerId])
   return rows.map((r) => ({ id: r.id, phase: r.phase, names: Object.values(r.members) }))
 }
@@ -143,7 +143,7 @@ export async function runCommand(db: Db, input: CommandInput, actor: Actor, now:
     // A trava na mesa põe os comandos em fila; tudo abaixo vê o resultado do anterior.
     const row = await loadTable(sql, tableId, true)
     const free = cmd.type === 'join' || cmd.type === 'leave'
-    const [repeated] = await sql.query('select 1 from buraco.moves where request_id = $1 and table_id = $2 and player_id = $3',
+    const [repeated] = await sql.query('select 1 from public.buraco_moves where request_id = $1 and table_id = $2 and player_id = $3',
       [input.requestId, tableId, actor.playerId])
     const isMember = Object.hasOwn(row.state.members, actor.playerId)
     if (repeated && !isMember) return { view: null, changed: null }
@@ -160,14 +160,14 @@ export async function runCommand(db: Db, input: CommandInput, actor: Actor, now:
     if (res.table === row.state) return { view: toView(tableId, row, actor.playerId, ctx), changed: null }
 
     const next: Row = { state: res.table, version: row.version + 1 }
-    await sql.query('update buraco.tables set state = $2, version = $3, updated_at = $4 where id = $1',
+    await sql.query('update public.buraco_tables set state = $2, version = $3, updated_at = $4 where id = $1',
       [tableId, next.state, next.version, now])
     await sql.query(
-      'insert into buraco.moves (table_id, player_id, request_id, version, command, created_at) values ($1, $2, $3, $4, $5, $6)',
+      'insert into public.buraco_moves (table_id, player_id, request_id, version, command, created_at) values ($1, $2, $3, $4, $5, $6)',
       [tableId, actor.playerId, input.requestId, next.version, cmd, now])
     if (res.ended) await recordMatch(sql, tableId, row.state, res.table, res.ended, now)
     if (cmd.type === 'leave') {
-      await sql.query('delete from buraco.table_members where table_id = $1 and player_id = $2', [tableId, actor.playerId])
+      await sql.query('delete from public.buraco_table_members where table_id = $1 and player_id = $2', [tableId, actor.playerId])
       return { view: null, changed: next.version }
     }
     return { view: toView(tableId, next, actor.playerId, ctx), changed: next.version }
@@ -180,10 +180,10 @@ async function recordMatch(
   const result = after.lastResult
   const [a, b] = result?.scores ?? before.match!.scores
   const [{ id }] = await sql.query<{ id: string }>(
-    'insert into buraco.matches (table_id, status, score_a, score_b, ended_at) values ($1, $2, $3, $4, $5) returning id',
+    'insert into public.buraco_matches (table_id, status, score_a, score_b, ended_at) values ($1, $2, $3, $4, $5) returning id',
     [tableId, status, a, b, now])
   for (const [seat, playerId] of before.seats.entries()) {
-    await sql.query('insert into buraco.match_players (match_id, player_id, team, won) values ($1, $2, $3, $4)',
+    await sql.query('insert into public.buraco_match_players (match_id, player_id, team, won) values ($1, $2, $3, $4)',
       [id, playerId, seat % 2, result?.winners.includes(playerId!) ?? false])
   }
 }
@@ -193,9 +193,9 @@ export async function ranking(db: Db): Promise<RankingRow[]> {
     `select p.id as "playerId", p.name,
        count(m.id) filter (where mp.won)::int as wins,
        count(m.id)::int as matches
-     from buraco.players p
-     left join buraco.match_players mp on mp.player_id = p.id
-     left join buraco.matches m on m.id = mp.match_id and m.status = 'finished'
+     from public.buraco_players p
+     left join public.buraco_match_players mp on mp.player_id = p.id
+     left join public.buraco_matches m on m.id = mp.match_id and m.status = 'finished'
      group by p.id, p.name`)
   return rows
     .map((r) => ({ ...r, rate: r.matches === 0 ? 0 : r.wins / r.matches }))

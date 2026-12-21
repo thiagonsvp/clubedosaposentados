@@ -16,7 +16,7 @@ async function openLocal() {
   mkdirSync(DATA, { recursive: true })
   const pg = await PGlite.create(DATA)
   // Olha o banco, não a pasta: se a primeira vez foi interrompida, termina agora.
-  const { rows } = await pg.query("select 1 from pg_namespace where nspname = 'buraco'")
+  const { rows } = await pg.query("select 1 from pg_tables where schemaname = 'public' and tablename = 'buraco_tables'")
   if (rows.length === 0) await pg.exec(readFileSync('supabase/migrations/0001_init.sql', 'utf8'))
   return pgliteDb(pg)
 }
@@ -39,8 +39,8 @@ createServer(async (req, res) => {
   // Só nos testes de navegador: lê e, se vier `state`, grava o estado de uma mesa.
   if (E2E && req.url === '/__dev/state') {
     const { tableId, state } = JSON.parse(body)
-    if (state) await db.query('update buraco.tables set state = $2, version = version + 1 where id = $1', [tableId, state])
-    const [row] = await db.query('select state, version from buraco.tables where id = $1', [tableId])
+    if (state) await db.query('update public.buraco_tables set state = $2, version = version + 1 where id = $1', [tableId, state])
+    const [row] = await db.query('select state, version from public.buraco_tables where id = $1', [tableId])
     res.setHeader('content-type', 'application/json').end(JSON.stringify(row))
     return
   }

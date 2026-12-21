@@ -11,7 +11,7 @@ let db: Db
 const reg = (name: string, pin = '1234', groupCode = 'segredo') => register(db, { name, pin, groupCode }, env, T0)
 
 beforeAll(async () => { db = (await testDb()).db })
-beforeEach(async () => { await db.query('truncate buraco.players cascade') })
+beforeEach(async () => { await db.query('truncate public.buraco_players cascade') })
 
 describe('cadastro', () => {
   test('validações', async () => {
@@ -29,7 +29,7 @@ describe('cadastro', () => {
   })
   test('nem senha nem token ficam legíveis no banco', async () => {
     const s = await reg('Ana', 'minhasenha')
-    const dump = JSON.stringify([await db.query('select * from buraco.players'), await db.query('select * from buraco.sessions')])
+    const dump = JSON.stringify([await db.query('select * from public.buraco_players'), await db.query('select * from public.buraco_sessions')])
     expect(dump).not.toContain('minhasenha')
     expect(dump).not.toContain(s.token)
   })
