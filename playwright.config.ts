@@ -4,8 +4,8 @@ const free = { reuseExistingServer: false, timeout: 60_000 }
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
-  workers: 3,
-  timeout: 55_000,
+  workers: 1, // cada teste abre até 5 janelas do Chrome; em paralelo elas disputam a máquina
+  timeout: 120_000,
   expect: { timeout: 8_000 },
   use: { baseURL: 'http://localhost:5174', channel: 'chrome', viewport: { width: 360, height: 740 }, trace: 'retain-on-failure' },
   webServer: [
