@@ -66,5 +66,7 @@ describe('partida', () => {
     m = play(m, m.round.turn, { type: 'draw', from: 'stock' })
     expect(m.lastMove?.text).toBe('comprou do monte')
     expect(end(aboutToEnd([0, 0])).lastMove).toEqual({ seat: 0, text: 'descartou 9♠ e bateu' })
+    const refill = end(aboutToEnd([0, 0], { stock: [], mortos: [cs('AS KS')], hands: [cs('9S 8S'), [], [], []] }))
+    expect(refill.lastMove?.text).toBe('descartou 9♠. O monte acabou e um morto virou o monte')
   })
 })

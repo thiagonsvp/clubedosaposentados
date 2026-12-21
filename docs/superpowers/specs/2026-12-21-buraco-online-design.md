@@ -39,7 +39,7 @@ Não há limite de tempo por jogada. [Escolha minha, coerente com "a mesa espera
 - Só sequências do mesmo naipe, com 3 cartas ou mais. Trinca não vale. [Thiago]
 - O Ás vale antes do 2 ou depois do Rei. A maior sequência é de Ás a Ás, com 14 cartas. A sequência não dá a volta (Q-K-A-2 com o 2 natural não vale). [Escolha minha]
 - No máximo 1 curinga por jogo. Qualquer 2, de qualquer naipe, pode ser curinga. [Proposto]
-- Um 2 do mesmo naipe, na posição do 2, é carta natural e não suja o jogo. Um jogo pode ter um 2 natural e mais um 2 como curinga. [Escolha minha]
+- Um 2 do mesmo naipe, na posição do 2, é carta natural e não suja o jogo. Um jogo pode ter um 2 natural e mais um 2 como curinga. [Escolha minha] O 2 natural pode sair do lugar para cobrir uma falta: com 2-3-4-5 na mesa, entra o 7 e o jogo vira 3-4-5-2-7, sujo. Se o 6 chegar, o 2 volta e o jogo fica limpo. [Thiago]
 - Quando chega a carta que o curinga substituía, ela ocupa o lugar e o curinga continua no jogo, indo para uma ponta livre. Se as duas estiverem livres, o jogador escolhe. Se o curinga for um 2 do mesmo naipe e couber na posição do 2, pode virar natural e o jogo fica limpo. Um curinga nunca volta para a mão. [Escolha minha]
 - Dois jogos da mesa não podem ser unidos. A mesma dupla pode ter dois jogos do mesmo naipe. [Escolha minha]
 
@@ -59,13 +59,15 @@ A ideia é um morto para cada dupla. [Thiago]
 - O **primeiro** morto de uma dupla pode ser pego direto (baixou todas as cartas) ou com descarte (descartou a última). [Thiago]
 - Uma dupla pode pegar os dois. O **segundo** da mesma dupla só pode ser pego direto. [Thiago]
 - O **último morto da mesa**, para qualquer dupla, só pode ser pego com 3 cartas ou mais no monte de compra, contadas no momento de pegar. [Thiago]
+- Quando termina a vez de quem comprou a última carta do monte e ainda há morto na mesa, um morto vira o monte e o jogo segue. Ele não conta como pego por ninguém. [Thiago] Se havia dois, vira um de cada vez. [Escolha minha]
+- A dupla que terminar a rodada sem ter pego nenhum morto perde 100 pontos, com ou sem batida. [Thiago; valer em toda rodada é leitura minha]
 - Direto: a pessoa recebe as 11 cartas e continua a mesma vez, sem comprar de novo. Com descarte: recebe as cartas e a vez passa. [Proposto]
 
 ### 2.6 Bater
-- Só pode bater depois que os 2 mortos tiverem sido pegos, não importa por quem. [Thiago]
+- Só pode bater depois que os 2 mortos tiverem saído da mesa, não importa por quem. [Thiago] Um morto que virou monte conta como saído. [Escolha minha]
 - A dupla precisa ter ao menos uma canastra limpa. A de Ás a Ás limpa também serve. [Proposto]
 - Pode bater direto ou com descarte. [Escolha minha]
-- Vale 100 pontos. A dupla que não pegou nenhum morto também pode bater, e não há multa por não ter pego. [Proposto]
+- Vale 100 pontos. A dupla que não pegou nenhum morto também pode bater, mas paga a multa de 100 (2.5). [Proposto; multa: Thiago]
 
 ### 2.7 Quando a mão pode zerar
 
@@ -94,8 +96,8 @@ Dupla com 1.500 pontos ou mais no início da rodada está vulnerável. [Thiago] 
 | 8, 9, 10, J, Q, K | 10 |
 | 3, 4, 5, 6, 7 | 5 |
 
-- Pontos da rodada = cartas na mesa + bônus das canastras + 100 se bateu − cartas que sobraram nas mãos da dupla.
-- A rodada termina na batida ou quando termina a vez de quem comprou a última carta do monte. [Escolha minha para o segundo caso] Os mortos não viram monte.
+- Pontos da rodada = cartas na mesa + bônus das canastras + 100 se bateu − cartas que sobraram nas mãos da dupla − 100 se não pegou nenhum morto.
+- A rodada termina na batida ou quando termina a vez de quem comprou a última carta do monte sem haver morto na mesa. [Escolha minha para o segundo caso]
 - **Sem batida, ninguém desconta a mão.** [Thiago] Com batida, as duas duplas descontam, inclusive o parceiro de quem bateu. [Escolha minha]
 - A partida termina quando, no fim de uma rodada, alguma dupla tem 3.000 ou mais. [Thiago] Se as duas passarem, vence a maior. Em empate, joga-se outra rodada. [Escolha minha]
 

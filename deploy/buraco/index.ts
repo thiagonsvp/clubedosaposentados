@@ -296,6 +296,7 @@ const teamOf = (seat) => seat % 2;
 const nextSeat = (seat) => (seat + 1) % 4;
 const HAND = 11;
 const LAST_MORTO_MIN_STOCK = 3;
+const NO_MORTO_PENALTY = 100;
 const RULE_MESSAGES = {
 	TOO_SHORT: "Um jogo precisa de pelo menos 3 cartas.",
 	MIXED_SUITS: "O jogo precisa ser todo do mesmo naipe.",
@@ -305,7 +306,6 @@ const RULE_MESSAGES = {
 	CARD_NOT_IN_HAND: "Essa carta não está na sua mão.",
 	PILE_EMPTY: "Não há cartas para comprar aí.",
 	NOT_YOUR_MELD: "Esse jogo não é da sua dupla.",
-	NATURAL_TWO: "Assim o 2 natural desse jogo viraria curinga e sujaria o jogo.",
 	NEEDS_75: "Vocês estão vulneráveis: a primeira baixada precisa somar 75 pontos.",
 	SAME_CARD_BACK: "Você pegou essa carta sozinha do lixo e não pode devolvê-la na mesma vez.",
 	CANNOT_EMPTY_HAND: "Você ainda não pode ficar sem cartas: falta poder pegar o morto ou bater.",
@@ -423,7 +423,6 @@ function apply(r, seat, a) {
 			if (!left) return "CARD_NOT_IN_HAND";
 			const built = buildMeld(a.meldId, [...r.melds[team][at].cards, ...a.cards], a.side);
 			if (typeof built === "string") return built;
-			if (displacesNaturalTwo(r.melds[team][at], built)) return "NATURAL_TWO";
 			r.melds[team][at] = built;
 			r.hands[seat] = left;
 			return settleAfterMeld(r, seat);
@@ -439,6 +438,7 @@ function apply(r, seat, a) {
 			r.soleDiscard = null;
 			if (left.length === 0) resolveEmptyHand(r, seat, outcome);
 			if (r.wentOut !== null) return null;
+			if (r.stock.length === 0) r.stock = r.mortos.shift() ?? [];
 			if (r.stock.length === 0) r.phase = "over";
 			else {
 				r.turn = nextSeat(seat);
@@ -461,12 +461,6 @@ function cloneRound(r) {
 		opened: [...r.opened]
 	};
 }
-/** O 2 que já está no próprio lugar não sai dele para cobrir uma falta. */
-function displacesNaturalTwo(before, after) {
-	if (after.wildIndex === null) return false;
-	const at = before.cards.indexOf(after.cards[after.wildIndex]);
-	return at >= 0 && at !== before.wildIndex && rankOf(before.cards[at]) === 2;
-}
 function applyAction(r, seat, a) {
 	const round = cloneRound(r);
 	const error = apply(round, seat, a);
@@ -485,12 +479,14 @@ function scoreRound(r) {
 		const bonus = r.melds[team].reduce((total, m) => total + meldBonus(m), 0);
 		const out = r.wentOut !== null && teamOf(r.wentOut) === team ? 100 : 0;
 		const hand = r.wentOut === null ? 0 : sum([...r.hands[team], ...r.hands[team + 2]]);
+		const morto = r.mortosTaken[team] === 0 ? NO_MORTO_PENALTY : 0;
 		return {
 			table,
 			bonus,
 			out,
 			hand,
-			total: table + bonus + out - hand
+			morto,
+			total: table + bonus + out - hand - morto
 		};
 	};
 	return [score(0), score(1)];
@@ -567,6 +563,7 @@ function describe(before, after, seat, a) {
 	else text = `descartou ${cardLabel(a.card)}`;
 	if (after.wentOut !== null) text += " e bateu";
 	else if (after.mortosTaken[team] > before.mortosTaken[team]) text += " e pegou o morto";
+	if (after.stock.length > before.stock.length) text += ". O monte acabou e um morto virou o monte";
 	return text;
 }
 function applyMatch(m, seat, a, rnd) {

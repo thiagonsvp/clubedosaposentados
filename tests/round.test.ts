@@ -111,12 +111,16 @@ describe('baixar', () => {
     const r = round({ melds: [[], [meld('x', '7H 8H 9H')]] })
     expect(err(r, { type: 'extend', meldId: 'x', cards: cs('6H') })).toBe('NOT_YOUR_MELD')
   })
-  test('o 2 natural de um jogo não vira curinga ao aumentar', () => {
-    const r = round({ melds: [[meld('x', '2H 3H 4H 5H 6H 7H 8H')], []], hands: [cs('9H 10H KS QS 2C'), [], [], []] })
-    expect(err(r, { type: 'extend', meldId: 'x', cards: cs('10H') })).toBe('NATURAL_TWO')
-    expect(play(r, { type: 'extend', meldId: 'x', cards: cs('9H 10H') }).melds[0][0].wildIndex).toBeNull()
-    // Sujar de propósito, com outro 2, continua valendo.
-    expect(play(r, { type: 'extend', meldId: 'x', cards: cs('2C 10H') }).melds[0][0]).toMatchObject({ low: 2, wildIndex: 7 })
+  test('o 2 sai do próprio lugar para cobrir uma falta, e volta quando ela chega', () => {
+    const r = round({ melds: [[meld('x', '2H 3H 4H 5H')], []], hands: [cs('7H 6H KS QS'), [], [], []] })
+    const moved = play(r, { type: 'extend', meldId: 'x', cards: cs('7H') })
+    expect(moved.melds[0][0]).toMatchObject({ low: 3, cards: cs('3H 4H 5H 2H 7H'), wildIndex: 3 })
+    expect(play(moved, { type: 'extend', meldId: 'x', cards: cs('6H') }).melds[0][0])
+      .toMatchObject({ low: 2, cards: cs('2H 3H 4H 5H 6H 7H'), wildIndex: null })
+  })
+  test('o 2 sai do lugar mesmo sujando uma canastra limpa', () => {
+    const r = round({ melds: [[meld('x', '2H 3H 4H 5H 6H 7H 8H')], []], hands: [cs('10H KS QS'), [], [], []] })
+    expect(play(r, { type: 'extend', meldId: 'x', cards: cs('10H') }).melds[0][0]).toMatchObject({ low: 3, wildIndex: 6 })
   })
   test('o curinga ainda pode virar natural', () => {
     const r = round({ melds: [[meld('x', '3H 4H 2H 6H')], []], hands: [cs('5H KS QS'), [], [], []] })
@@ -211,8 +215,23 @@ describe('vulnerável', () => {
 })
 
 describe('fim do monte', () => {
-  test('quem compra a última carta termina a vez e a rodada acaba', () => {
-    const r = play(round({ phase: 'draw', stock: [c('AS')] }), DRAW)
+  test('com morto na mesa, ele vira o monte e o jogo segue', () => {
+    const [first, second] = [filler(11), cs('AS KS QS JS')]
+    const r = play(play(round({ phase: 'draw', stock: [c('AS')], mortos: [first, second] }), DRAW), drop('9S'))
+    expect([r.phase, r.turn, r.stock, r.mortos, r.mortosTaken]).toEqual(['draw', 1, first, [second], [0, 0]])
+    const last = play(round({ stock: [], mortos: [second], mortosTaken: [1, 0] }), drop('9S'))
+    expect([last.phase, last.stock, last.mortos, last.mortosTaken]).toEqual(['draw', second, [], [1, 0]])
+  })
+  test('quem pega um morto no descarte deixa o outro virar monte', () => {
+    const r = play(round({ stock: [], hands: [cs('9S'), cs('KD'), [], []] }), drop('9S'))
+    expect([r.phase, r.hands[0].length, r.stock.length, r.mortos.length, r.mortosTaken]).toEqual(['draw', 11, 11, 0, [1, 0]])
+  })
+  test('depois que o último morto vira monte já se pode bater', () => {
+    const r = round({ mortos: [], mortosTaken: [0, 0], melds: [[meld('x', CLEAN)], []], hands: [cs('9S'), cs('KD'), [], []] })
+    expect(play(r, drop('9S')).wentOut).toBe(0)
+  })
+  test('sem morto, quem compra a última carta termina a vez e a rodada acaba', () => {
+    const r = play(round({ phase: 'draw', stock: [c('AS')], mortos: [] }), DRAW)
     expect(r.phase).toBe('play')
     const end = play(r, drop('9S'))
     expect([end.phase, end.wentOut]).toEqual(['over', null])
@@ -223,12 +242,17 @@ describe('pontos', () => {
   const melds: [Meld[], Meld[]] = [[meld('x', CLEAN)], [meld('y', '8H 9H 10H')]]
   const hands = [[], cs('AS'), cs('3S KS'), cs('2S')]
   test('com batida todos pagam a mão', () => {
-    const s = scoreRound(round({ melds, hands, phase: 'over', wentOut: 0 }))
-    expect(s[0]).toEqual({ table: 50, bonus: 200, out: 100, hand: 15, total: 335 })
-    expect(s[1]).toEqual({ table: 30, bonus: 0, out: 0, hand: 25, total: 5 })
+    const s = scoreRound(round({ melds, hands, phase: 'over', wentOut: 0, mortosTaken: [1, 1] }))
+    expect(s[0]).toEqual({ table: 50, bonus: 200, out: 100, hand: 15, morto: 0, total: 335 })
+    expect(s[1]).toEqual({ table: 30, bonus: 0, out: 0, hand: 25, morto: 0, total: 5 })
   })
   test('sem batida ninguém paga', () => {
-    const s = scoreRound(round({ melds, hands, phase: 'over', wentOut: null }))
+    const s = scoreRound(round({ melds, hands, phase: 'over', wentOut: null, mortosTaken: [1, 1] }))
     expect([s[0].hand, s[0].total, s[1].hand, s[1].total]).toEqual([0, 250, 0, 30])
   })
+  test.each<[number, number, number, number]>([[1, 1, 0, 0], [2, 0, 0, 100], [0, 1, 100, 0], [0, 0, 100, 100]])(
+    'mortos %i e %i: a dupla sem morto perde 100', (a, b, x, y) => {
+      const s = scoreRound(round({ melds, hands, phase: 'over', wentOut: null, mortosTaken: [a, b] }))
+      expect([s[0].morto, s[1].morto, s[0].total, s[1].total]).toEqual([x, y, 250 - x, 30 - y])
+    })
 })

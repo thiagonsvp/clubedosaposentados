@@ -1,9 +1,12 @@
 import type { RoundScore } from '../../supabase/functions/_shared/game/round.ts'
 
 const ROWS: [keyof RoundScore, string][] = [
-  ['table', 'Cartas na mesa'], ['bonus', 'Canastras'], ['out', 'Batida'], ['hand', 'Cartas na mão'], ['total', 'Nesta rodada'],
+  ['table', 'Cartas na mesa'], ['bonus', 'Canastras'], ['out', 'Batida'], ['hand', 'Cartas na mão'],
+  ['morto', 'Não pegou morto'], ['total', 'Nesta rodada'],
 ]
 export const points = (n: number) => n.toLocaleString('pt-BR', { useGrouping: 'always' } as Intl.NumberFormatOptions)
+/** Rodadas gravadas antes da multa do morto não têm esse campo. */
+const cell = (key: keyof RoundScore, n = 0) => ((key === 'hand' || key === 'morto') && n > 0 ? '−' : '') + points(n)
 
 /** `teams` diz a ordem das colunas: primeiro a dupla de quem olha. */
 export function ScoreTable({ round, scores, teams, names }: {
@@ -16,7 +19,7 @@ export function ScoreTable({ round, scores, teams, names }: {
         {ROWS.map(([key, label]) => (
           <tr key={key} className={key}>
             <th scope="row">{label}</th>
-            {teams.map((t) => <td key={t}>{key === 'hand' && round[t].hand > 0 ? '−' : ''}{points(round[t][key])}</td>)}
+            {teams.map((t) => <td key={t}>{cell(key, round[t][key])}</td>)}
           </tr>
         ))}
       </tbody>
