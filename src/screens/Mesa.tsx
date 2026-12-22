@@ -94,7 +94,9 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
   const canPlay = myTurn && match.phase === 'play' && !busy
   const mustOpen = me !== null && match.vulnerable[myTeam] && !match.opened[myTeam]
   const staged = draftPoints(draft)
-  const error = localError ?? table.error
+  const error = localError ?? (table.error === RULE_MESSAGES.CANNOT_EMPTY_HAND && match.mortosCount === 1 && match.stockCount < 3
+    ? `O último morto só pode ser pego com pelo menos 3 cartas no monte. Agora há ${match.stockCount}.`
+    : table.error)
 
   function clearErrors() {
     setLocalError(null)
