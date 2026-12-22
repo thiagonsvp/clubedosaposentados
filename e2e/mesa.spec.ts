@@ -165,5 +165,15 @@ test('após acabar o monte, a próxima pessoa usa o lixo e encerra ao descartar'
   await beto.getByRole('button', { name: 'Rei de ouros' }).click()
   await beto.getByRole('button', { name: 'Descartar' }).click()
   await expect(beto.getByRole('heading', { name: 'O monte acabou' })).toBeVisible()
+  const handRow = beto.locator('.round-over .score-row-hand')
+  await expect(handRow).toHaveCSS('display', 'table-row')
+  const tableCells = await beto.locator('.round-over .score-row-table td').all()
+  const handCells = await handRow.locator('td').all()
+  for (let i = 0; i < 2; i++) {
+    const tableCell = (await tableCells[i].boundingBox())!
+    const handCell = (await handCells[i].boundingBox())!
+    expect(handCell.x).toBeCloseTo(tableCell.x, 1)
+  }
+  await beto.screenshot({ path: 'test-results/resumo-alinhado.png' })
   expect((await serverState(tableId)).state.match?.status).toBe('round_over')
 })

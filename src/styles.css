@@ -112,7 +112,7 @@ button.person:disabled { opacity: 1; }
 .score :is(th, td) { padding: .375rem .25rem; text-align: right; font-weight: 400; }
 .score thead th { font-weight: 600; }
 .score :is(tbody, tfoot) th { text-align: left; }
-.score :is(.total, tfoot tr) > * { border-top: 1px solid var(--felt-light); font-weight: 600; }
+.score :is(.score-row-total, tfoot tr) > * { border-top: 1px solid var(--felt-light); font-weight: 600; }
 .score tfoot td { font: 700 1.5rem/1 var(--display); color: var(--yellow); }
 
 /* Mesa de jogo */
@@ -170,7 +170,7 @@ button.person:disabled { opacity: 1; }
 .actions .discard:not(:disabled) { background: var(--paper); border-color: var(--paper); color: var(--ink); }
 
 /* Janelas */
-.round-over { position: fixed; inset: auto 0 0; margin: auto; width: min(100%, 28rem); max-height: 90dvh; overflow: auto; border-radius: 16px 16px 0 0; box-shadow: 0 0 0 100vmax #0009; }
+.round-over { position: fixed; z-index: 20; inset: auto 0 0; margin: auto; width: min(100%, 28rem); max-height: 90dvh; overflow: auto; border-radius: 16px 16px 0 0; box-shadow: 0 0 0 100vmax #0009; }
 .sheet { width: min(100%, 32rem); max-width: none; max-height: 85dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 16px 16px 0 0; background: var(--felt-deep); color: var(--paper); }
 .sheet::backdrop { background: #0009; }
 .sheet-body { display: grid; gap: 1rem; padding: 1rem 1rem calc(1.25rem + env(safe-area-inset-bottom)); }
@@ -823,4 +823,32 @@ body:has(.board[data-table-theme='night']) { background: #09131f; }
 }
 @media (prefers-reduced-motion: reduce) {
   .chat-open.has-unread { animation: none; }
+}
+
+/* Cartas um pouco maiores, mantendo canastras compridas dentro da mesa. */
+.board .felt .card.mini { width: 32px; height: 46px; }
+.board .felt .mini .card-index b { font-size: 1.18rem; }
+.board .felt .mini .card-index i { font-size: 1rem; }
+.board .felt .meld-cards { gap: 1px; }
+.board .felt .meld-cards:has(.card.mini:nth-child(n+11)) { gap: 0; }
+.board .felt .meld-cards:has(.card.mini:nth-child(n+11)) .card.mini + .card.mini { margin-left: -8px; }
+.board .table-middle .pile { min-height: 86px; }
+.board .table-middle .pile .card { width: 30px; height: 42px; }
+.board .table-middle .discard-preview { height: 44px; }
+.board .table-middle .discard-preview .card { flex-basis: 30px; margin-right: -8px; }
+.board .table-middle > .player { min-height: 88px; }
+.board .hand, .board .hand.crowded { --w: 62px; --h: 98px; }
+.board .hand .card-index b { font-size: 1.65rem; }
+.board .hand .card-index i { font-size: 1.35rem; }
+.board .hand .card-pip { font-size: 1.95rem; }
+@media (min-width: 48rem) {
+  .board .felt .card.mini { width: 39px; height: 58px; }
+  .board .felt .mini .card-index b { font-size: 1.4rem; }
+  .board .felt .mini .card-index i { font-size: 1.15rem; }
+  .board .felt .meld-cards:has(.card.mini:nth-child(n+11)) .card.mini + .card.mini { margin-left: -9px; }
+  .board .table-middle .pile { min-height: 104px; }
+  .board .table-middle .pile .card { width: 46px; height: 66px; }
+  .board .table-middle .discard-preview { height: 68px; }
+  .board .table-middle .discard-preview .card { flex-basis: 46px; margin-right: -16px; }
+  .board .hand, .board .hand.crowded { --w: 72px; --h: 108px; }
 }

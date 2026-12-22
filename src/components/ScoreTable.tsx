@@ -17,7 +17,7 @@ export function ScoreTable({ round, scores, teams, names }: {
       <thead><tr><td />{teams.map((t, i) => <th key={t} scope="col">{names[i]}</th>)}</tr></thead>
       <tbody>
         {ROWS.map(([key, label]) => (
-          <tr key={key} className={key}>
+          <tr key={key} className={`score-row-${key}`}>
             <th scope="row">{label}</th>
             {teams.map((t) => <td key={t}>{cell(key, round[t][key])}</td>)}
           </tr>
