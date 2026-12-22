@@ -5,6 +5,7 @@ import type { TableView } from '../../supabase/functions/_shared/server/store.ts
 import { getSession } from '../api.ts'
 import type { TableHook } from '../useTable.ts'
 import { TableChat } from '../components/TableChat.tsx'
+import { useChatNotifications } from '../useChatNotifications.ts'
 
 type Spot = { seat: Seat } | { id: string }
 
@@ -14,6 +15,8 @@ export function Sala({ table, view, me }: { table: TableHook; view: TableView; m
   const [copied, setCopied] = useState(false)
   const [manualLink, setManualLink] = useState<string | null>(null)
   const [chatOpen, setChatOpen] = useState(false)
+  const { unread: chatUnread, notice: chatNotice } = useChatNotifications(view, me, chatOpen, localStorage.getItem('buraco.sound') !== 'off')
+  const chatUnreadText = chatUnread === 1 ? '1 nova mensagem' : `${chatUnread} novas mensagens`
   const isOwner = view.ownerId === me
   const member = (id: string) => view.members.find((m) => m.id === id)
   const ownerName = member(view.ownerId)?.name
@@ -73,7 +76,11 @@ export function Sala({ table, view, me }: { table: TableHook; view: TableView; m
         <nav className="row"><Link href="/ranking" className="link">Ranking</Link><Link href="/" className="link">Início</Link></nav>
       </header>
       <button className={seated.length < 4 ? 'primary' : ''} onClick={invite}>{copied ? 'Link copiado' : 'Convidar amigos'}</button>
-      <button className="chat-open" onClick={() => setChatOpen(true)}>Chat da mesa</button>
+      <button className={`chat-open ${chatUnread ? 'has-unread' : ''}`} onClick={() => setChatOpen(true)}
+        aria-label={chatUnread ? `Chat da mesa, ${chatUnreadText}` : 'Chat da mesa'}>
+        Chat da mesa{chatUnread > 0 && <span className="chat-badge" aria-hidden="true">{chatUnread > 9 ? '9+' : chatUnread}</span>}
+      </button>
+      {chatNotice && <button className="chat-toast lobby-chat-toast" onClick={() => setChatOpen(true)}>Nova mensagem de {chatNotice.name} · Abrir chat</button>}
 
       {manualLink && <label>Copie o link do convite<input readOnly value={manualLink} onFocus={(e) => e.target.select()} /></label>}
 

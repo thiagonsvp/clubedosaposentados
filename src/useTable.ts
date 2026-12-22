@@ -21,7 +21,7 @@ export function useTable(tableId: string) {
     const channel = rt?.channel(`mesa:${tableId}`)
       .on('broadcast', { event: 'versao' }, refresh)
       .subscribe((status) => { if (status === 'SUBSCRIBED') refresh() })
-    const timer = setInterval(refresh, rt ? 10_000 : 2_000)
+    const timer = setInterval(refresh, rt ? 4_000 : 2_000)
     const botTimer = setInterval(() => {
       const view = sync.get().view
       if (!document.hidden && view?.botReadyAt != null && sync.botIsDue()) void sync.stepBot()

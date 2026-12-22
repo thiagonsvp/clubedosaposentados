@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { CardId } from '../../supabase/functions/_shared/game/cards.ts'
 import { type Draft, sortHand } from '../selection.ts'
 import { CardFace, cardName } from './Card.tsx'
@@ -8,7 +9,8 @@ export function Hand({ hand, draft, fresh, onToggle }: {
   const staged = new Set(draft.melds.flatMap((m) => m.cards))
   const cards = sortHand(hand).filter((card) => !staged.has(card))
   return (
-    <div className={`hand ${cards.length > 14 ? 'crowded' : ''}`} role="group" aria-label={`Sua mão, ${hand.length} cartas`}>
+    <div className={`hand ${cards.length > 14 ? 'crowded' : ''}`} role="group" aria-label={`Sua mão, ${hand.length} cartas`}
+      style={{ '--hand-gaps': Math.max(1, cards.length - 1) } as CSSProperties}>
       {cards.map((card) => {
         const on = draft.selected.includes(card)
         return (

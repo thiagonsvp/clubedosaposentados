@@ -10,6 +10,8 @@ function unlockAudio() {
   if (audio.state === 'suspended') void audio.resume().catch(() => {})
 }
 
+export const prepareGameAudio = unlockAudio
+
 function cardStroke(context: AudioContext, at: number, volume: number) {
   const duration = .085
   const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate)
@@ -57,6 +59,25 @@ function playTurn() {
     tone.connect(gain).connect(context.destination)
     tone.start(at + delay)
     tone.stop(at + delay + .2)
+    tone.onended = () => { tone.disconnect(); gain.disconnect() }
+  }
+}
+
+export function playChatNotice() {
+  if (audio?.state !== 'running') return
+  const context = audio
+  const at = context.currentTime + .01
+  for (const [delay, pitch] of [[0, 740], [.12, 980]]) {
+    const tone = context.createOscillator()
+    const gain = context.createGain()
+    tone.type = 'sine'
+    tone.frequency.setValueAtTime(pitch, at + delay)
+    gain.gain.setValueAtTime(.001, at + delay)
+    gain.gain.exponentialRampToValueAtTime(.055, at + delay + .018)
+    gain.gain.exponentialRampToValueAtTime(.001, at + delay + .17)
+    tone.connect(gain).connect(context.destination)
+    tone.start(at + delay)
+    tone.stop(at + delay + .17)
     tone.onended = () => { tone.disconnect(); gain.disconnect() }
   }
 }

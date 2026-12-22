@@ -16,14 +16,16 @@ import { TableChat } from '../components/TableChat.tsx'
 import { getSession } from '../api.ts'
 import { draftPoints, EMPTY_DRAFT, reconcile, stageMeld, toggle } from '../selection.ts'
 import { useGameSounds } from '../useGameSounds.ts'
+import { useChatNotifications } from '../useChatNotifications.ts'
 import type { TableHook } from '../useTable.ts'
 import { ResumoRodada } from './ResumoRodada.tsx'
 
 type Panel = 'discard' | 'chat' | 'menu' | 'rules' | 'appearance' | 'moves' | 'annul' | null
-type TableTheme = 'classic' | 'ocean' | 'wine'
+type TableTheme = 'night' | 'classic' | 'ocean' | 'wine'
 type DeckTheme = 'red' | 'blue' | 'gold'
 const TABLE_THEMES: { id: TableTheme; label: string }[] = [
-  { id: 'classic', label: 'Verde clássico' }, { id: 'ocean', label: 'Azul noturno' }, { id: 'wine', label: 'Vinho' },
+  { id: 'night', label: 'Vidro noturno' }, { id: 'classic', label: 'Verde clássico' },
+  { id: 'ocean', label: 'Azul oceano' }, { id: 'wine', label: 'Vinho' },
 ]
 const DECK_THEMES: { id: DeckTheme; label: string }[] = [
   { id: 'red', label: 'Vermelho' }, { id: 'blue', label: 'Azul' }, { id: 'gold', label: 'Dourado' },
@@ -48,7 +50,7 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
   const [panel, setPanel] = useState<Panel>(null)
   const [tableTheme, setTableTheme] = useState<TableTheme>(() => {
     const saved = localStorage.getItem('buraco.tableTheme')
-    return saved === 'ocean' || saved === 'wine' ? saved : 'classic'
+    return saved === 'classic' || saved === 'ocean' || saved === 'wine' ? saved : 'night'
   })
   const [deckTheme, setDeckTheme] = useState<DeckTheme>(() => {
     const saved = localStorage.getItem('buraco.deckTheme')
@@ -71,6 +73,8 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
 
   const myTurn = me !== null && match.turn === me && match.status === 'playing'
   const { soundEnabled, setSoundEnabled } = useGameSounds(view.version, match, myTurn)
+  const { unread: chatUnread, notice: chatNotice } = useChatNotifications(view, getSession()?.playerId ?? '', panel === 'chat', soundEnabled)
+  const chatUnreadText = chatUnread === 1 ? '1 nova mensagem' : `${chatUnread} novas mensagens`
   const canDraw = myTurn && match.phase === 'draw' && !busy
   const canDrawStock = canDraw && match.stockCount > 0
   const canTakeDiscard = canDraw && match.discard.length > 0
@@ -135,6 +139,7 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
     const count = match.handCounts[seat]
     return (
       <div className={`player ${place} ${match.turn === seat && match.status === 'playing' ? 'turn' : ''} ${m?.online ? '' : 'away'}`}>
+        {(place === 'left' || place === 'right') && <i className="player-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="8" r="3.3"/><path d="M5.5 20c.4-4 2.6-6 6.5-6s6.1 2 6.5 6"/></svg></i>}
         {me !== null && <small>{place === 'top' ? 'Parceiro' : 'Adversário'}</small>}
         <strong>{nameOf(seat)}</strong>
         <span>{count} {count === 1 ? 'carta' : 'cartas'}{m?.online ? '' : ', ausente'}</span>
@@ -144,11 +149,13 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
 
   const teamSection = (i: 0 | 1) => {
     const t = teams[i]
+    const gameCount = match.melds[t].length
     return (
       <section key={t} aria-label={`Jogos na mesa: ${names[i]}`}>
-        <h2>{names[i]}{match.mortosTaken[t] > 0 && <small>{match.mortosTaken[t] === 1 ? 'pegou 1 morto' : 'pegou 2 mortos'}</small>}</h2>
+        <h2>{names[i]}<small>· {gameCount === 0 ? 'Nada na mesa ainda' : `${gameCount} ${gameCount === 1 ? 'jogo' : 'jogos'}`}</small>
+          {match.mortosTaken[t] > 0 && <small>· {match.mortosTaken[t] === 1 ? 'pegou 1 morto' : 'pegou 2 mortos'}</small>}</h2>
         <div className="melds">
-          {match.melds[t].length === 0 && <p className="note">Nada na mesa ainda</p>}
+          {gameCount === 0 && <span className="empty-meld" aria-hidden="true" />}
           {match.melds[t].map((m) => (
             <Meld key={m.id} meld={m} onAdd={canPlay && t === myTeam && draft.selected.length > 0 ? () => extend(m.id, m.cards) : undefined} />
           ))}
@@ -161,11 +168,18 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
   return (
     <main className="board" data-table-theme={tableTheme} data-deck-theme={deckTheme}>
       <header className="scoreboard">
-        {teams.map((t, i) => (
-          <div key={t}><span>{names[i]}</span><strong>{points(match.scores[t])}</strong>{match.vulnerable[t] && <em>Vulnerável</em>}</div>
-        ))}
-        <button className="link chat-open" onClick={() => setPanel('chat')}>Chat</button>
-        <button className="link" onClick={() => setPanel('menu')}>Menu</button>
+        <div className={`score-pill ${match.scores.some((score) => Math.abs(score) >= 1000) ? 'compact' : ''}`}>
+          <div className="score-team score-team-0"><span>{names[0]}</span><strong>{points(match.scores[teams[0]])}</strong>{match.vulnerable[teams[0]] && <em>Vulnerável</em>}</div>
+          <span className="score-divider" aria-hidden="true">—</span>
+          <div className="score-team score-team-1"><strong>{points(match.scores[teams[1]])}</strong><span>{names[1]}</span>{match.vulnerable[teams[1]] && <em>Vulnerável</em>}</div>
+        </div>
+        <div className="score-tools">
+          <button className={`icon-button chat-open ${chatUnread ? 'has-unread' : ''}`}
+            aria-label={chatUnread ? `Chat, ${chatUnreadText}` : 'Chat'} title={chatUnread ? chatUnreadText : 'Chat'}
+            onClick={() => setPanel('chat')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-8 8 8.6 8.6 0 0 1-3.4-.7L4 20l1.2-4.6A8 8 0 1 1 20 11.5Z"/></svg>
+            {chatUnread > 0 && <span className="chat-badge" aria-hidden="true">{chatUnread > 9 ? '9+' : chatUnread}</span>}</button>
+          <button className="icon-button" aria-label="Menu" title="Menu" onClick={() => setPanel('menu')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+        </div>
       </header>
 
       <div className="table-area">
@@ -202,6 +216,7 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
         <p className={myTurn ? 'mine' : ''}>{prompt}</p>
         {lastMove && <div className="move-line"><strong>{lastMove}</strong>
           <button className="link" onClick={() => setPanel('moves')}>Jogadas</button></div>}
+        {chatNotice && <button className="chat-toast" onClick={() => setPanel('chat')}>Nova mensagem de {chatNotice.name} · Abrir chat</button>}
       </div>
 
       {me === null ? (
