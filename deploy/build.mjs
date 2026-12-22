@@ -31,10 +31,23 @@ if (!code) {
   }
 }
 if (code) {
-  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { existsSync, mkdirSync, writeFileSync } = await import('node:fs')
   const source = bundled
   const ready = source.replace('env("BURACO_GROUP_CODE")', () => JSON.stringify(code))
   if (ready === source) throw new Error('Não achei onde colocar o código do grupo')
   mkdirSync('deploy/local/buraco', { recursive: true })
   writeFileSync(localPath, ready, 'utf8')
+
+  // O INSTALAR.bat envia instalar.sh pela entrada do SSH. Atualize o conteúdo
+  // embutido nele para não reinstalar uma versão antiga da função.
+  const installerPath = 'deploy/local/instalar.sh'
+  if (existsSync(installerPath)) {
+    const installer = readFileSync(installerPath, 'utf8')
+    const embedded = /(cat > "\$pasta\/buraco\/index\.ts\.novo" <<'FIM_DO_ARQUIVO_BURACO'\r?\n)([\s\S]*?)(\r?\nFIM_DO_ARQUIVO_BURACO\r?\n)/
+    if (!embedded.test(installer) || ready.includes('FIM_DO_ARQUIVO_BURACO')) {
+      throw new Error('Não consegui atualizar o instalador local')
+    }
+    const current = installer.replace(embedded, (_, start, _old, end) => start + ready.trimEnd() + end)
+    writeFileSync(installerPath, current.replace(/\r\n/g, '\n'), 'utf8')
+  }
 }
