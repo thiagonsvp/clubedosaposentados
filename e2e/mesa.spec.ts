@@ -21,6 +21,8 @@ test('carta descartada que volta do lixo não vem selecionada; espectador pode s
   await ana.getByRole('button', { name: 'Ver o lixo, 3 cartas' }).click()
   await ana.getByRole('button', { name: 'Pegar o lixo' }).click()
   await expect(hand(ana)).toHaveCount(5)
+  await expect(ana.locator('.hand-card.fresh-discard')).toHaveCount(3)
+  await expect(ana.locator('.fresh-note')).toHaveText('3 cartas do lixo')
   await expect(ana.locator('.hand-card[aria-pressed=true]')).toHaveCount(0)
 
   await eva.getByRole('button', { name: 'Menu' }).click()

@@ -161,7 +161,6 @@ button.person:disabled { opacity: 1; }
 .hand-card { flex: none; width: var(--step); min-height: 0; height: var(--h); padding: 0; border: 0; border-radius: 5px; justify-content: flex-start; overflow: visible; transition: transform .12s; }
 .hand-card.on { transform: translateY(-8px); }
 .hand-card.on .card { box-shadow: 0 0 0 3px var(--yellow); }
-.hand-card.fresh .card { background: #fff3c4; }
 .staged { display: flex; flex-wrap: wrap; gap: .5rem; }
 .staged button { gap: 1px; padding: 3px; border-style: dashed; border-color: var(--yellow); }
 /* Em tela baixa com mão grande a página rola, e os botões continuam à mão. */
@@ -387,7 +386,6 @@ input { border-radius: 10px; }
 .move-list li { line-height: 1.35; }
 .board .card.back { background: var(--deck-back); }
 .board .card:not(.back):not(.none):not(.wild) { background: var(--card-face); }
-.board .hand-card.fresh .card { background: #fff3c4; }
 .board[data-deck-theme='blue'] { --deck-back: var(--deck-blue); --card-face: #f4f9ff; }
 .board[data-deck-theme='gold'] { --deck-back: var(--deck-gold); --card-face: #fff8e8; }
 
@@ -609,7 +607,7 @@ body:has(.board[data-table-theme='night']) { background: #09131f; }
 .score-pill.compact .score-team span { font-size: .72rem; }
 .score-pill.compact .score-team strong { font-size: 1.4rem; }
 .score-pill.compact .score-divider { font-size: 1rem; }
-.board .score-tools { grid-column: 3; display: flex; flex-wrap: nowrap; width: max-content; justify-self: end; gap: .25rem; margin: 0; }
+.board .score-tools { position: relative; z-index: 1; grid-column: 3; display: flex; flex-wrap: nowrap; width: max-content; justify-self: end; gap: .25rem; margin: 0; }
 .score-tools .icon-button {
   width: 38px;
   height: 38px;
@@ -849,6 +847,14 @@ body:has(.board[data-table-theme='night']) { background: #09131f; }
 .board .hand .card-index i { font-size: 1.5rem; }
 .board .hand .card-pip { font-size: 2.3rem; }
 .board .hand-heading .hand-scroll-hint { margin-left: auto; color: #bddde1; font-size: .65rem; white-space: nowrap; }
+.board .hand-heading .fresh-note { margin-left: auto; padding: .15rem .45rem; border: 1px solid #75dce7; border-radius: 999px; color: #c9faff; background: #164a59; font-size: .68rem; font-weight: 700; white-space: nowrap; }
+.board .hand-heading .fresh-note.discard { border-color: #f0c67b; color: #ffe8ae; background: #624923; }
+.board .hand-card.fresh { z-index: 2; }
+.board .hand-card.fresh .card:not(.back):not(.none):not(.wild) { background: #e8faff; box-shadow: 0 0 0 3px #68e3ee, 0 0 18px #68e3eead; }
+.board .hand-card.fresh-discard .card:not(.back):not(.none):not(.wild) { background: #fff3d7; box-shadow: 0 0 0 3px #f4c46c, 0 0 18px #f4c46cad; }
+.board .hand-card.fresh .card::after { content: 'NOVA'; position: absolute; top: 5px; right: 3px; padding: 2px 3px; border-radius: 3px; background: #176071; color: #fff; font: 800 .57rem/1 Barlow, sans-serif; letter-spacing: .04em; }
+.board .hand-card.fresh-discard .card::after { content: 'LIXO'; background: #8c5a19; }
+.board .hand-card.fresh.on .card { box-shadow: 0 0 0 3px var(--yellow), 0 0 18px #f4c46cad; }
 .board .card-grid .card { width: 68px; height: 96px; }
 .board .card-grid .card-index b { font-size: 1.75rem; }
 .board .card-grid .card-index i { font-size: 1.4rem; }

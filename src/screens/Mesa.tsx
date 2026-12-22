@@ -23,6 +23,7 @@ import { ResumoRodada } from './ResumoRodada.tsx'
 type Panel = 'discard' | 'chat' | 'menu' | 'rules' | 'appearance' | 'moves' | 'annul' | null
 type TableTheme = 'night' | 'classic' | 'ocean' | 'wine'
 type DeckTheme = 'red' | 'blue' | 'gold'
+type FreshSource = 'stock' | 'discard' | null
 const TABLE_THEMES: { id: TableTheme; label: string }[] = [
   { id: 'night', label: 'Vidro noturno' }, { id: 'classic', label: 'Verde clássico' },
   { id: 'ocean', label: 'Azul oceano' }, { id: 'wine', label: 'Vinho' },
@@ -59,11 +60,23 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
   const [localError, setLocalError] = useState<string | null>(null)
   const [askSide, setAskSide] = useState<((side: WildSide) => void) | null>(null)
 
-  // Cartas que acabaram de chegar ficam marcadas até a mão mudar de novo.
-  const [known, setKnown] = useState<{ hand: CardId[]; fresh: CardId[] }>({ hand, fresh: [] })
-  if (known.hand.length !== hand.length || known.hand.some((c, i) => c !== hand[i])) {
-    const fresh = hand.filter((c) => !known.hand.includes(c))
-    setKnown({ hand, fresh: fresh.length === hand.length ? [] : fresh })
+  // Marca só as cartas da compra atual, inclusive após baixar parte delas.
+  const [known, setKnown] = useState<{
+    hand: CardId[]; fresh: CardId[]; focus: CardId | null; source: FreshSource; turn: number; round: number
+  }>({ hand, fresh: [], focus: null, source: null, turn: match.turn, round: match.roundNumber })
+  if (known.turn !== match.turn || known.round !== match.roundNumber) {
+    setKnown({ hand, fresh: [], focus: null, source: null, turn: match.turn, round: match.roundNumber })
+  } else if (known.hand.length !== hand.length || known.hand.some((c, i) => c !== hand[i])) {
+    const arrivals = hand.filter((c) => !known.hand.includes(c))
+    const move = match.lastMove
+    const source: FreshSource = move?.seat === me && move.text.startsWith('comprou do monte') ? 'stock'
+      : move?.seat === me && move.text.startsWith('pegou o lixo') ? 'discard' : null
+    const justDrew = arrivals.length > 0 && source !== null
+    const fresh = justDrew ? arrivals : known.fresh.filter((c) => hand.includes(c))
+    const focus = justDrew ? arrivals.at(-1) ?? null
+      : known.focus !== null && fresh.includes(known.focus) ? known.focus : null
+    setKnown({ hand, fresh, focus, source: justDrew ? source : known.source,
+      turn: match.turn, round: match.roundNumber })
   }
 
   const member = (seat: number) => view.members.find((m) => m.id === view.seats[seat])
@@ -225,7 +238,10 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
         <footer className="mine-area">
           <div className="hand-scroll">
             <div className="hand-heading"><strong>Sua mão</strong><span>{hand.length} cartas{draft.selected.length > 0 && ` · ${draft.selected.length} selecionadas`}</span>
-              {hand.length > 7 && <small className="hand-scroll-hint">Deslize para ver mais →</small>}</div>
+              {known.fresh.length > 0 && <small className={`fresh-note ${known.source}`} role="status">
+                {known.source === 'discard' ? `${known.fresh.length} ${known.fresh.length === 1 ? 'carta' : 'cartas'} do lixo` : 'Carta do monte'}
+              </small>}
+              {hand.length > 7 && known.fresh.length === 0 && <small className="hand-scroll-hint">Deslize para ver mais →</small>}</div>
             {draft.melds.length > 0 && (
               <div className="staged">
                 {draft.melds.map((m, i) => (
@@ -236,7 +252,7 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
                 ))}
               </div>
             )}
-            <Hand hand={hand} draft={draft} fresh={known.fresh} onToggle={pick} />
+            <Hand hand={hand} draft={draft} fresh={known.fresh} freshSource={known.source} focusCard={known.focus} onToggle={pick} />
           </div>
           <div className="actions">
             {mustOpen && (
