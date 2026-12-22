@@ -83,6 +83,10 @@ export function parseCommand(x: unknown, name: string): TableCommand {
       return { type: 'replace', seat: integer(cmd.seat, 0, 3) as Seat }
     case 'play':
       return { type: 'play', action: parseAction(cmd.action) }
+    case 'chat': {
+      if (typeof cmd.text !== 'string' || [...cmd.text].length > 300) throw badRequest()
+      return { type: 'chat', text: cmd.text }
+    }
   }
   throw badRequest()
 }

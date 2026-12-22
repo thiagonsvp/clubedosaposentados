@@ -57,6 +57,24 @@ const setState = (id: string, state: TableState) => db.query('update public.bura
 const FOUR = ['Ana', 'Beto', 'Caio', 'Duda']
 
 describe('acesso', () => {
+  test('chat sincroniza nomes e texto UTF-8 entre jogadores e aceita versão antiga', async () => {
+    const { tokens, tableId, view } = await setup(['João & Érica', 'Lúcia'], false)
+    const first = await send(tokens[0], tableId, view.version, { type: 'chat', text: 'Olá, Lúcia! ♠' })
+    expect(first.data.chat).toMatchObject([{ name: 'João & Érica', text: 'Olá, Lúcia! ♠' }])
+    const second = await send(tokens[1], tableId, view.version, { type: 'chat', text: 'Oi, João!' })
+    expect(second.data.chat).toHaveLength(2)
+    expect((await api('view', { tableId }, tokens[0])).data.chat[1].text).toBe('Oi, João!')
+    const outsider = (await api('register', { name: 'Visitante', pin: '1234', groupCode: 'g' })).data.token
+    expect((await send(outsider, tableId, second.data.version, { type: 'chat', text: 'oi' })).error?.code).toBe('NOT_MEMBER')
+  })
+  test('nome de robô antigo com codificação incorreta aparece corrigido', async () => {
+    const { tokens: [owner], tableId, view } = await setup(['Ana'], false)
+    await send(owner, tableId, view.version, { type: 'fill_bots' })
+    const { state } = await stateOf(tableId)
+    await setState(tableId, { ...state, members: { ...state.members, 'bot:1': 'RobÃ´ 1' } })
+    expect((await api('view', { tableId }, owner)).data.members.find((m: { id: string }) => m.id === 'bot:1').name).toBe('Robô 1')
+    expect((await api('myTables', {}, owner)).data[0].names).toContain('Robô 1')
+  })
   test('sem token é 401; quem não entrou na mesa não vê nada', async () => {
     expect((await raw('{"op":"ranking"}')).status).toBe(401)
     const { tableId } = await setup(['Ana'], false)

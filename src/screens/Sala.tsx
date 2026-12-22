@@ -4,6 +4,7 @@ import type { Seat } from '../../supabase/functions/_shared/game/round.ts'
 import type { TableView } from '../../supabase/functions/_shared/server/store.ts'
 import { getSession } from '../api.ts'
 import type { TableHook } from '../useTable.ts'
+import { TableChat } from '../components/TableChat.tsx'
 
 type Spot = { seat: Seat } | { id: string }
 
@@ -12,6 +13,7 @@ export function Sala({ table, view, me }: { table: TableHook; view: TableView; m
   const [picked, setPicked] = useState<Spot | null>(null)
   const [copied, setCopied] = useState(false)
   const [manualLink, setManualLink] = useState<string | null>(null)
+  const [chatOpen, setChatOpen] = useState(false)
   const isOwner = view.ownerId === me
   const member = (id: string) => view.members.find((m) => m.id === id)
   const ownerName = member(view.ownerId)?.name
@@ -71,6 +73,7 @@ export function Sala({ table, view, me }: { table: TableHook; view: TableView; m
         <nav className="row"><Link href="/ranking" className="link">Ranking</Link><Link href="/" className="link">Início</Link></nav>
       </header>
       <button className={seated.length < 4 ? 'primary' : ''} onClick={invite}>{copied ? 'Link copiado' : 'Convidar amigos'}</button>
+      <button className="chat-open" onClick={() => setChatOpen(true)}>Chat da mesa</button>
 
       {manualLink && <label>Copie o link do convite<input readOnly value={manualLink} onFocus={(e) => e.target.select()} /></label>}
 
@@ -123,6 +126,7 @@ export function Sala({ table, view, me }: { table: TableHook; view: TableView; m
         <p className="note" role="status">Quando a mesa estiver completa, {ownerName} começa a partida.</p>
       )}
       <button className="link" onClick={async () => { if (await table.send({ type: 'leave' })) go('/') }} disabled={table.busy}>Sair da mesa</button>
+      {chatOpen && <TableChat table={table} view={view} me={me} onClose={() => setChatOpen(false)} />}
     </main>
   )
 }

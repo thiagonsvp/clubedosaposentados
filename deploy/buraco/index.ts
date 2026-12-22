@@ -757,6 +757,18 @@ function applyTable(t, actor, cmd, ctx) {
 	});
 	if (cmd.type === "join") return join(t, actor, cmd.name);
 	if (!Object.hasOwn(t.members, actor)) return fail("NOT_MEMBER");
+	if (cmd.type === "chat") {
+		const text = cmd.text.normalize("NFC").trim();
+		if (!text || [...text].length > 300) return fail("BAD_CHAT");
+		const chat = t.chat ?? [];
+		return done({ chat: [...chat.slice(-99), {
+			seq: (chat.at(-1)?.seq ?? 0) + 1,
+			playerId: actor,
+			name: t.members[actor],
+			text,
+			at: ctx.now
+		}] });
+	}
 	if (cmd.type === "leave") {
 		if (t.phase === "playing" && t.seats.includes(actor)) return fail("MATCH_RUNNING");
 		const { [actor]: _, ...members } = t.members;
@@ -1047,6 +1059,12 @@ function parseCommand(x, name) {
 			type: "play",
 			action: parseAction(cmd.action)
 		};
+		case "chat":
+			if (typeof cmd.text !== "string" || [...cmd.text].length > 300) throw badRequest();
+			return {
+				type: "chat",
+				text: cmd.text
+			};
 	}
 	throw badRequest();
 }
@@ -1090,9 +1108,11 @@ const TABLE_MESSAGES = {
 	SEATS_NOT_READY: "Para começar, os quatro lugares precisam estar ocupados por quem está presente.",
 	NOBODY_WAITING: "Não há ninguém presente na fila.",
 	BAD_SEATS: "Essa arrumação de lugares não é válida.",
-	NO_EMPTY_SEAT: "Todos os lugares já estão ocupados."
+	NO_EMPTY_SEAT: "Todos os lugares já estão ocupados.",
+	BAD_CHAT: "Escreva uma mensagem de até 300 caracteres."
 };
 const tableError = (code) => new ApiError(code, TABLE_MESSAGES[code], code === "NOT_MEMBER" ? 403 : 409);
+const displayName = (id, name) => isBotId(id) ? `Robô ${id.slice(4)}` : name;
 async function loadTable(sql, id, lock = false) {
 	const [row] = await sql.query(`select state, version from public.buraco_tables where id = $1 ${lock ? "for update" : ""}`, [id]);
 	if (!row) throw new ApiError("TABLE_NOT_FOUND", "Essa mesa não existe mais.", 404);
@@ -1132,17 +1152,21 @@ function toView(id, { state: t, version }, playerId, ctx) {
 		mySeat,
 		members: Object.entries(t.members).map(([memberId, name]) => ({
 			id: memberId,
-			name,
+			name: displayName(memberId, name),
 			bot: isBotId(memberId),
 			online: isBotId(memberId) || (ctx.presence.get(memberId)?.online ?? false)
 		})),
 		seats: t.seats,
 		queue: t.queue,
-		lastResult: t.lastResult,
+		lastResult: t.lastResult && {
+			...t.lastResult,
+			names: t.lastResult.names && Object.fromEntries(Object.entries(t.lastResult.names).map(([id, name]) => [id, displayName(id, name)]))
+		},
 		match: t.match && viewFor(t.match, mySeat),
 		canAnnul: canAnnul(t, playerId, ctx),
 		botReadyAt: t.botReadyAt ?? null,
-		serverNow: ctx.now
+		serverNow: ctx.now,
+		chat: t.chat ?? []
 	};
 }
 async function createTable(db, actor, now) {
@@ -1158,7 +1182,7 @@ async function myTables(db, actor) {
      where m.player_id = $1 order by t.updated_at desc limit 20`, [actor.playerId])).map((r) => ({
 		id: r.id,
 		phase: r.phase,
-		names: Object.values(r.members)
+		names: Object.entries(r.members).map(([id, name]) => displayName(id, name))
 	}));
 }
 async function viewTable(db, id, actor, now, rnd) {
@@ -1172,7 +1196,7 @@ async function runCommand(db, input, actor, now, rnd) {
 	const { tableId, cmd } = input;
 	return db.tx(async (sql) => {
 		const row = await loadTable(sql, tableId, true);
-		const free = cmd.type === "join" || cmd.type === "leave" || cmd.type === "bot_step";
+		const free = cmd.type === "join" || cmd.type === "leave" || cmd.type === "bot_step" || cmd.type === "chat";
 		const [repeated] = await sql.query("select 1 from public.buraco_moves where request_id = $1 and table_id = $2 and player_id = $3", [
 			input.requestId,
 			tableId,

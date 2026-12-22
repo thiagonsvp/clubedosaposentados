@@ -65,6 +65,20 @@ describe('entrar', () => {
   test('quem não entrou não comanda', () => expect(err(withPlayers('ab'), 'z', { type: 'leave' })).toBe('NOT_MEMBER'))
 })
 
+describe('chat', () => {
+  test('mantém acentos e caracteres especiais, inclusive em mesa antiga sem chat', () => {
+    const table = newTable('a', 'João & Érica')
+    const sent = run(table, 'a', { type: 'chat', text: '  Olá, robô! ♠  ' }).table
+    expect(sent.chat).toMatchObject([{ seq: 1, name: 'João & Érica', text: 'Olá, robô! ♠' }])
+    expect(run(sent, 'a', { type: 'chat', text: 'Próxima' }).table.chat?.[1].seq).toBe(2)
+  })
+  test('só membros conversam e mensagens vazias são recusadas', () => {
+    const table = newTable('a', 'Ana')
+    expect(err(table, 'b', { type: 'chat', text: 'Oi' })).toBe('NOT_MEMBER')
+    expect(err(table, 'a', { type: 'chat', text: '  ' })).toBe('BAD_CHAT')
+  })
+})
+
 describe('sala', () => {
   test('uma pessoa completa com três robôs e pode começar', () => {
     const filled = run(newTable('a', 'A'), 'a', { type: 'fill_bots' }).table

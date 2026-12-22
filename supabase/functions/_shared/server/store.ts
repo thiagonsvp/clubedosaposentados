@@ -4,7 +4,7 @@ import { type MatchView, viewFor } from '../game/view.ts'
 import type { Seats } from '../table/rotation.ts'
 import {
   applyTable, canAnnul, type Ctx, effectiveOwner, type MatchResult, newTable, type TableCommand, type TableError,
-  type TableState, isBotId,
+  type TableState, type ChatMessage, isBotId,
 } from '../table/table.ts'
 import { ApiError } from './auth.ts'
 import type { Db, Sql } from './db.ts'
@@ -25,6 +25,7 @@ export interface TableView {
   canAnnul: boolean
   botReadyAt: number | null
   serverNow: number
+  chat: ChatMessage[]
 }
 
 export interface RankingRow {
@@ -51,8 +52,10 @@ const TABLE_MESSAGES: Record<TableError, string> = {
   NOBODY_WAITING: 'Não há ninguém presente na fila.',
   BAD_SEATS: 'Essa arrumação de lugares não é válida.',
   NO_EMPTY_SEAT: 'Todos os lugares já estão ocupados.',
+  BAD_CHAT: 'Escreva uma mensagem de até 300 caracteres.',
 }
 const tableError = (code: TableError) => new ApiError(code, TABLE_MESSAGES[code], code === 'NOT_MEMBER' ? 403 : 409)
+const displayName = (id: string, name: string) => isBotId(id) ? `Robô ${id.slice(4)}` : name
 
 interface Row { state: TableState; version: number }
 
@@ -96,15 +99,19 @@ function toView(id: string, { state: t, version }: Row, playerId: string, ctx: C
     ownerId: effectiveOwner(t, ctx),
     mySeat,
     members: Object.entries(t.members).map(([memberId, name]) => ({
-      id: memberId, name, bot: isBotId(memberId), online: isBotId(memberId) || (ctx.presence.get(memberId)?.online ?? false),
+      id: memberId, name: displayName(memberId, name),
+      bot: isBotId(memberId), online: isBotId(memberId) || (ctx.presence.get(memberId)?.online ?? false),
     })),
     seats: t.seats,
     queue: t.queue,
-    lastResult: t.lastResult,
+    lastResult: t.lastResult && { ...t.lastResult,
+      names: t.lastResult.names && Object.fromEntries(Object.entries(t.lastResult.names)
+        .map(([id, name]) => [id, displayName(id, name)])) },
     match: t.match && viewFor(t.match, mySeat),
     canAnnul: canAnnul(t, playerId, ctx),
     botReadyAt: t.botReadyAt ?? null,
     serverNow: ctx.now,
+    chat: t.chat ?? [],
   }
 }
 
@@ -123,7 +130,8 @@ export async function myTables(db: Db, actor: Actor): Promise<{ id: string; phas
     `select t.id, t.state->>'phase' as phase, t.state->'members' as members
      from public.buraco_table_members m join public.buraco_tables t on t.id = m.table_id
      where m.player_id = $1 order by t.updated_at desc limit 20`, [actor.playerId])
-  return rows.map((r) => ({ id: r.id, phase: r.phase, names: Object.values(r.members) }))
+  return rows.map((r) => ({ id: r.id, phase: r.phase,
+    names: Object.entries(r.members).map(([id, name]) => displayName(id, name)) }))
 }
 
 export async function viewTable(db: Db, id: string, actor: Actor, now: Date, rnd: RandomInt): Promise<TableView> {
@@ -147,7 +155,7 @@ export async function runCommand(db: Db, input: CommandInput, actor: Actor, now:
   return db.tx(async (sql) => {
     // A trava na mesa põe os comandos em fila; tudo abaixo vê o resultado do anterior.
     const row = await loadTable(sql, tableId, true)
-    const free = cmd.type === 'join' || cmd.type === 'leave' || cmd.type === 'bot_step'
+    const free = cmd.type === 'join' || cmd.type === 'leave' || cmd.type === 'bot_step' || cmd.type === 'chat'
     const [repeated] = await sql.query('select 1 from public.buraco_moves where request_id = $1 and table_id = $2 and player_id = $3',
       [input.requestId, tableId, actor.playerId])
     const isMember = Object.hasOwn(row.state.members, actor.playerId)

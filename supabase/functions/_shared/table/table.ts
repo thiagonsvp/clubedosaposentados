@@ -33,6 +33,15 @@ export interface TableState {
   match: Match | null
   lastResult: MatchResult | null
   botReadyAt?: number | null
+  chat?: ChatMessage[]
+}
+
+export interface ChatMessage {
+  seq: number
+  playerId: string
+  name: string
+  text: string
+  at: number
 }
 
 export type TableCommand =
@@ -44,6 +53,7 @@ export type TableCommand =
   | { type: 'fill_bots' }
   | { type: 'clear_bots' }
   | { type: 'bot_step' }
+  | { type: 'chat'; text: string }
   | { type: 'start' }
   | { type: 'annul' }
   | { type: 'play'; action: MatchAction }
@@ -51,7 +61,7 @@ export type TableCommand =
 export type TableError =
   | RuleError
   | 'NOT_MEMBER' | 'NOT_OWNER' | 'NOT_SEATED' | 'MATCH_RUNNING' | 'NO_MATCH' | 'SEATS_NOT_READY'
-  | 'NOBODY_WAITING' | 'BAD_SEATS' | 'NO_EMPTY_SEAT'
+  | 'NOBODY_WAITING' | 'BAD_SEATS' | 'NO_EMPTY_SEAT' | 'BAD_CHAT'
 
 export interface Ctx {
   now: number
@@ -97,6 +107,15 @@ export function applyTable(t: TableState, actor: string, cmd: TableCommand, ctx:
 
   if (cmd.type === 'join') return join(t, actor, cmd.name)
   if (!Object.hasOwn(t.members, actor)) return fail('NOT_MEMBER')
+
+  if (cmd.type === 'chat') {
+    const text = cmd.text.normalize('NFC').trim()
+    if (!text || [...text].length > 300) return fail('BAD_CHAT')
+    const chat = t.chat ?? []
+    return done({ chat: [...chat.slice(-99), {
+      seq: (chat.at(-1)?.seq ?? 0) + 1, playerId: actor, name: t.members[actor], text, at: ctx.now,
+    }] })
+  }
 
   if (cmd.type === 'leave') {
     if (t.phase === 'playing' && t.seats.includes(actor)) return fail('MATCH_RUNNING')

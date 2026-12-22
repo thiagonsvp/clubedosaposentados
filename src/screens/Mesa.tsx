@@ -12,12 +12,14 @@ import { Meld } from '../components/Meld.tsx'
 import { Regras } from '../components/Regras.tsx'
 import { points } from '../components/ScoreTable.tsx'
 import { Sheet } from '../components/Sheet.tsx'
+import { TableChat } from '../components/TableChat.tsx'
+import { getSession } from '../api.ts'
 import { draftPoints, EMPTY_DRAFT, reconcile, stageMeld, toggle } from '../selection.ts'
 import { useGameSounds } from '../useGameSounds.ts'
 import type { TableHook } from '../useTable.ts'
 import { ResumoRodada } from './ResumoRodada.tsx'
 
-type Panel = 'discard' | 'menu' | 'rules' | 'appearance' | 'moves' | 'annul' | null
+type Panel = 'discard' | 'chat' | 'menu' | 'rules' | 'appearance' | 'moves' | 'annul' | null
 type TableTheme = 'classic' | 'ocean' | 'wine'
 type DeckTheme = 'red' | 'blue' | 'gold'
 const TABLE_THEMES: { id: TableTheme; label: string }[] = [
@@ -155,13 +157,14 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
     )
   }
 
-  const top = match.discard.at(-1)
+  const visibleDiscard = match.discard.slice(-5)
   return (
     <main className="board" data-table-theme={tableTheme} data-deck-theme={deckTheme}>
       <header className="scoreboard">
         {teams.map((t, i) => (
           <div key={t}><span>{names[i]}</span><strong>{points(match.scores[t])}</strong>{match.vulnerable[t] && <em>Vulnerável</em>}</div>
         ))}
+        <button className="link chat-open" onClick={() => setPanel('chat')}>Chat</button>
         <button className="link" onClick={() => setPanel('menu')}>Menu</button>
       </header>
 
@@ -172,17 +175,20 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
           <div className="table-middle">
             {player(1, 'left')}
             <div className="piles">
-              <button className={`pile ${canDrawStock ? 'ready' : ''}`} disabled={!canDrawStock} onClick={() => draw('stock')}
+              <button className={`pile stock-pile ${canDrawStock ? 'ready' : ''}`} disabled={!canDrawStock} onClick={() => draw('stock')}
                 aria-label={`Comprar do monte, ${match.stockCount} cartas`}>
                 <span className="card back" /><span>Monte<b>{match.stockCount}</b></span>
               </button>
-              <div className="pile">
+              <button className={`pile discard-pile ${canTakeDiscard ? 'ready' : ''}`} onClick={() => setPanel('discard')}
+                aria-label={`Ver o lixo, ${match.discard.length} cartas`}>
+                <span className="discard-preview" aria-hidden="true">
+                  {visibleDiscard.length === 0 ? <span className="card none" /> : visibleDiscard.map((card) => <CardFace key={card} card={card} />)}
+                </span>
+                <span>Lixo<b>{match.discard.length}</b></span>
+              </button>
+              <div className="pile morto-pile">
                 {match.mortosCount > 0 && <span className="card back" />}<span>Mortos<b>{match.mortosCount}</b></span>
               </div>
-              <button className={`pile ${canTakeDiscard ? 'ready' : ''}`} onClick={() => setPanel('discard')}
-                aria-label={`Ver o lixo, ${match.discard.length} cartas`}>
-                {top === undefined ? <span className="card none" /> : <CardFace card={top} />}<span>Lixo<b>{match.discard.length}</b></span>
-              </button>
             </div>
             {player(3, 'right')}
           </div>
@@ -191,7 +197,7 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
         </div>
       </div>
 
-      <div className="status" aria-live="polite">
+      <div className={`status ${myTurn ? 'my-turn' : ''}`} aria-live="polite">
         {error && <p className="error" role="alert">{error}</p>}
         <p className={myTurn ? 'mine' : ''}>{prompt}</p>
         {lastMove && <div className="move-line"><strong>{lastMove}</strong>
@@ -251,6 +257,7 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
       {panel === 'discard' && (
         <DiscardSheet cards={match.discard} canTake={canTakeDiscard} busy={busy} onTake={() => draw('discard')} onClose={() => setPanel(null)} />
       )}
+      {panel === 'chat' && <TableChat table={table} view={view} me={getSession()?.playerId ?? ''} onClose={() => setPanel(null)} />}
       {panel === 'rules' && <Sheet title="Regras da mesa" onClose={() => setPanel(null)}><Regras /></Sheet>}
       {panel === 'moves' && <Sheet title="Jogadas recentes" onClose={() => setPanel(null)}>
         <ol className="move-list">{[...match.recentMoves].reverse().map((move, index) =>
