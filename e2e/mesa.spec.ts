@@ -23,6 +23,14 @@ test('carta descartada que volta do lixo não vem selecionada; espectador pode s
   await expect(hand(ana)).toHaveCount(5)
   await expect(ana.locator('.hand-card.fresh-discard')).toHaveCount(3)
   await expect(ana.locator('.fresh-note')).toHaveText('3 cartas do lixo')
+  const nextCardIsReadable = await ana.locator('.hand-card.fresh-discard').first().evaluate((card) => {
+    const next = card.nextElementSibling
+    const index = next?.querySelector('.card-index')
+    if (!next || !index) return false
+    const rect = index.getBoundingClientRect()
+    return next.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))
+  })
+  expect(nextCardIsReadable).toBe(true)
   await expect(ana.locator('.hand-card[aria-pressed=true]')).toHaveCount(0)
 
   await eva.getByRole('button', { name: 'Menu' }).click()

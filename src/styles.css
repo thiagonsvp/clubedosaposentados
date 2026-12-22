@@ -849,10 +849,9 @@ body:has(.board[data-table-theme='night']) { background: #09131f; }
 .board .hand-heading .hand-scroll-hint { margin-left: auto; color: #bddde1; font-size: .65rem; white-space: nowrap; }
 .board .hand-heading .fresh-note { margin-left: auto; padding: .15rem .45rem; border: 1px solid #75dce7; border-radius: 999px; color: #c9faff; background: #164a59; font-size: .68rem; font-weight: 700; white-space: nowrap; }
 .board .hand-heading .fresh-note.discard { border-color: #f0c67b; color: #ffe8ae; background: #624923; }
-.board .hand-card.fresh { z-index: 2; }
 .board .hand-card.fresh .card:not(.back):not(.none):not(.wild) { background: #e8faff; box-shadow: 0 0 0 3px #68e3ee, 0 0 18px #68e3eead; }
 .board .hand-card.fresh-discard .card:not(.back):not(.none):not(.wild) { background: #fff3d7; box-shadow: 0 0 0 3px #f4c46c, 0 0 18px #f4c46cad; }
-.board .hand-card.fresh .card::after { content: 'NOVA'; position: absolute; top: 5px; right: 3px; padding: 2px 3px; border-radius: 3px; background: #176071; color: #fff; font: 800 .57rem/1 Barlow, sans-serif; letter-spacing: .04em; }
+.board .hand-card.fresh .card::after { content: 'NOVA'; position: absolute; top: 5px; left: 32px; padding: 2px; border-radius: 3px; background: #176071; color: #fff; font: 800 .5rem/1 Barlow, sans-serif; letter-spacing: .02em; }
 .board .hand-card.fresh-discard .card::after { content: 'LIXO'; background: #8c5a19; }
 .board .hand-card.fresh.on .card { box-shadow: 0 0 0 3px var(--yellow), 0 0 18px #f4c46cad; }
 .board .card-grid .card { width: 68px; height: 96px; }
