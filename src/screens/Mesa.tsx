@@ -224,7 +224,8 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
       ) : (
         <footer className="mine-area">
           <div className="hand-scroll">
-            <div className="hand-heading"><strong>Sua mão</strong><span>{hand.length} cartas{draft.selected.length > 0 && ` · ${draft.selected.length} selecionadas`}</span></div>
+            <div className="hand-heading"><strong>Sua mão</strong><span>{hand.length} cartas{draft.selected.length > 0 && ` · ${draft.selected.length} selecionadas`}</span>
+              {hand.length > 7 && <small className="hand-scroll-hint">Deslize para ver mais →</small>}</div>
             {draft.melds.length > 0 && (
               <div className="staged">
                 {draft.melds.map((m, i) => (
