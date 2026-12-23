@@ -46,13 +46,18 @@ test('uma pessoa joga com três robôs e conclui a partida', async ({ browser })
     match: {
       ...match, scores: [2900, 0],
       round: { ...match.round, turn: 0, phase: 'play', mortos: [], mortosTaken: [1, 1],
-        melds: [[clean], []], hands: [cs('9S'), [], [], []] },
+        melds: [[clean], []], hands: [cs('9S'), cs('KD'), cs('3D'), cs('4D')] },
     },
   })
   await expect(hand(page)).toHaveCount(1)
   await page.getByRole('button', { name: '9 de espadas' }).click()
   await page.getByRole('button', { name: 'Descartar' }).click()
   await expect(page.getByRole('heading', { name: 'Vocês venceram' })).toBeVisible()
+  const revealed = page.getByRole('region', { name: 'Cartas restantes de todos os jogadores' })
+  await expect(revealed.locator('.revealed-hand')).toHaveCount(4)
+  for (const card of ['Rei de ouros', '3 de ouros', '4 de ouros']) {
+    await expect(revealed.getByRole('img', { name: card })).toBeVisible()
+  }
   await page.getByRole('button', { name: 'Ver as próximas duplas' }).click()
   await expect(page.getByRole('heading', { name: 'Sala de espera' })).toBeVisible()
 })

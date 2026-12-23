@@ -244,6 +244,25 @@ describe('fim e ranking', () => {
       ['Ana', 1, 1, 1], ['Caio', 1, 1, 1], ['Beto', 0, 1, 0], ['Duda', 0, 1, 0], ['Eva', 0, 0, 0],
     ])
   })
+  test('partida com robôs revela as mãos, mas não conta no ranking', async () => {
+    const { people, tokens, tableId, view } = await nearEnd(FOUR)
+    const { state } = await stateOf(tableId)
+    await setState(tableId, { ...state,
+      seats: [people[0].playerId, 'bot:1', 'bot:2', 'bot:3'],
+      members: { ...state.members, 'bot:1': 'Robô 1', 'bot:2': 'Robô 2', 'bot:3': 'Robô 3' },
+      match: { ...state.match!, round: { ...state.match!.round,
+        hands: [cs('9S'), cs('KD'), cs('3D'), cs('4D')],
+      } },
+    })
+    const result = await send(tokens[0], tableId, view.version, { type: 'play', action: { type: 'discard', card: c('9S') } })
+    expect(result.data.lastResult.hands).toEqual({
+      [people[0].playerId]: [], 'bot:1': cs('KD'), 'bot:2': cs('3D'), 'bot:3': cs('4D'),
+    })
+    expect(await db.query('select player_id from public.buraco_match_players')).toHaveLength(1)
+    const ranking = (await api('ranking', {}, tokens[0])).data
+    expect(ranking.find((row: { playerId: string }) => row.playerId === people[0].playerId))
+      .toMatchObject({ wins: 0, matches: 0 })
+  })
   test('a encerrada não conta', async () => {
     const { tokens, tableId, view } = await setup(FOUR)
     const r = await send(tokens[0], tableId, view.version, { type: 'annul' })
@@ -252,16 +271,21 @@ describe('fim e ranking', () => {
     expect((await api('ranking', {}, tokens[0])).data.every((x: any) => x.matches === 0)).toBe(true)
   })
   test('empate em vitórias: maior aproveitamento primeiro', async () => {
-    const { people, tokens } = await setup(FOUR, false)
+    const { people, tokens } = await setup([...FOUR, 'Eva', 'Fábio', 'Gabi'], false)
+    const opponents = people.slice(4).map((p) => p.playerId)
     const add = (won: number, lost: number, playerId: string) => db.query(
       `with m as (insert into public.buraco_matches (status, score_a, score_b, ended_at)
          select 'finished', 0, 0, now() from generate_series(1, $1::int) returning id),
        n as (select id, row_number() over () as i from m)
-       insert into public.buraco_match_players select id, $3::uuid, 0, i <= $2::int from n`, [won + lost, won, playerId])
+       insert into public.buraco_match_players (match_id, player_id, team, won)
+       select n.id, players.id, players.team, players.id = $3::uuid and n.i <= $2::int
+       from n cross join (values ($3::uuid, 0), ($4::uuid, 1), ($5::uuid, 0), ($6::uuid, 1)) players(id, team)`,
+      [won + lost, won, playerId, ...opponents])
     await add(2, 2, people[0].playerId)
     await add(2, 0, people[1].playerId)
     await add(3, 9, people[2].playerId)
-    expect((await api('ranking', {}, tokens[0])).data.map((x: any) => x.name)).toEqual(['Caio', 'Beto', 'Ana', 'Duda'])
+    expect((await api('ranking', {}, tokens[0])).data.map((x: any) => x.name).slice(0, 4))
+      .toEqual(['Caio', 'Beto', 'Ana', 'Duda'])
   })
 })
 

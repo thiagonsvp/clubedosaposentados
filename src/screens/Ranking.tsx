@@ -35,7 +35,7 @@ export function Ranking({ me }: { me: string }) {
           </tbody>
         </table>
       )}
-      <p className="note">Só contam partidas jogadas até o fim. Em empate de vitórias, vale o aproveitamento.</p>
+      <p className="note">Só contam partidas jogadas até o fim por quatro pessoas, sem robôs. Em empate de vitórias, vale o aproveitamento.</p>
     </main>
   )
 }

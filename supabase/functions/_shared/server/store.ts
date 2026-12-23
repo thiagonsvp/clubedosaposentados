@@ -204,11 +204,18 @@ async function recordMatch(
 export async function ranking(db: Db): Promise<RankingRow[]> {
   const rows = await db.query<Omit<RankingRow, 'rate'>>(
     `select p.id as "playerId", p.name,
-       count(m.id) filter (where mp.won)::int as wins,
-       count(m.id)::int as matches
+       count(ranked.id) filter (where mp.won)::int as wins,
+       count(ranked.id)::int as matches
      from public.buraco_players p
      left join public.buraco_match_players mp on mp.player_id = p.id
-     left join public.buraco_matches m on m.id = mp.match_id and m.status = 'finished'
+     left join (
+       select m.id
+       from public.buraco_matches m
+       join public.buraco_match_players participant on participant.match_id = m.id
+       where m.status = 'finished'
+       group by m.id
+       having count(*) = 4
+     ) ranked on ranked.id = mp.match_id
      group by p.id, p.name`)
   return rows
     .map((r) => ({ ...r, rate: r.matches === 0 ? 0 : r.wins / r.matches }))
