@@ -92,6 +92,8 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
   const canDrawStock = canDraw && match.stockCount > 0
   const canTakeDiscard = canDraw && match.discard.length > 0
   const canPlay = myTurn && match.phase === 'play' && !busy
+  const canLayDown = canPlay && draft.selected.length >= 3
+  const canDiscard = canPlay && draft.selected.length === 1
   const mustOpen = me !== null && match.vulnerable[myTeam] && !match.opened[myTeam]
   const staged = draftPoints(draft)
   const error = localError ?? (table.error === RULE_MESSAGES.CANNOT_EMPTY_HAND && match.mortosCount === 1 && match.stockCount < 3
@@ -132,6 +134,15 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
   const extend = (meldId: string, meldCards: CardId[]) => withSide([...meldCards, ...draft.selected], (side) => {
     void send({ type: 'play', action: { type: 'extend', meldId, cards: draft.selected, side } })
   })
+  function discardSelected() {
+    if (!canDiscard) return
+    clearErrors()
+    void send({ type: 'play', action: { type: 'discard', card: draft.selected[0] } })
+  }
+  function tapDiscardPile() {
+    if (canDiscard) discardSelected()
+    else setPanel('discard')
+  }
   function draw(from: 'stock' | 'discard') {
     clearErrors()
     setPanel(null)
@@ -154,9 +165,20 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
     const count = match.handCounts[seat]
     return (
       <div className={`player ${place} ${match.turn === seat && match.status === 'playing' ? 'turn' : ''} ${m?.online ? '' : 'away'}`}>
-        {(place === 'left' || place === 'right') && <i className="player-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="8" r="3.3"/><path d="M5.5 20c.4-4 2.6-6 6.5-6s6.1 2 6.5 6"/></svg></i>}
-        {me !== null && <small>{place === 'top' ? 'Parceiro' : 'Adversário'}</small>}
+        {(place === 'left' || place === 'right') && <i className="player-avatar" aria-hidden="true">
+          {m?.bot ? <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="24" cy="24" r="20" strokeWidth="2" opacity=".6" />
+            <path d="M24 7v5m-3-5h6M10 22h4m20 0h4M15 35l-3 5m21-5 3 5" strokeWidth="2.5" />
+            <rect x="13" y="15" width="22" height="19" rx="8" fill="#163247" strokeWidth="2.5" />
+            <rect x="17" y="20" width="14" height="8" rx="4" fill="#9de6ef" stroke="none" />
+            <circle cx="21" cy="24" r="1.6" fill="#163247" stroke="none" />
+            <circle cx="27" cy="24" r="1.6" fill="#163247" stroke="none" />
+            <path d="M20 31h8" strokeWidth="1.5" />
+          </svg> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="8" r="3.3"/><path d="M5.5 20c.4-4 2.6-6 6.5-6s6.1 2 6.5 6"/></svg>}
+        </i>}
+        {place === 'top' && me !== null && <small>Parceiro</small>}
         <strong>{nameOf(seat)}</strong>
+        {place !== 'top' && me !== null && <small>Adversário</small>}
         <span>{count} {count === 1 ? 'carta' : 'cartas'}{m?.online ? '' : ', ausente'}</span>
       </div>
     )
@@ -166,9 +188,12 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
     const t = teams[i]
     const gameCount = match.melds[t].length
     return (
-      <section key={t} aria-label={`Jogos na mesa: ${names[i]}`}>
+      <section key={t} className={t === myTeam && canLayDown ? 'meld-target' : ''} aria-label={`Jogos na mesa: ${names[i]}`}>
+        {t === myTeam && canLayDown && <button type="button" className="meld-area-action"
+          aria-label="Colocar cartas selecionadas na área Nós" onClick={layDown} />}
         <h2>{names[i]}<small>· {gameCount === 0 ? 'Nada na mesa ainda' : `${gameCount} ${gameCount === 1 ? 'jogo' : 'jogos'}`}</small>
-          {match.mortosTaken[t] > 0 && <small>· {match.mortosTaken[t] === 1 ? 'pegou 1 morto' : 'pegou 2 mortos'}</small>}</h2>
+          {match.mortosTaken[t] > 0 && <small>· {match.mortosTaken[t] === 1 ? 'pegou 1 morto' : 'pegou 2 mortos'}</small>}
+          {t === myTeam && canLayDown && <small className="meld-target-hint">Toque para {mustOpen ? 'separar' : 'baixar'}</small>}</h2>
         <div className="melds">
           {gameCount === 0 && <span className="empty-meld" aria-hidden="true" />}
           {match.melds[t].map((m) => (
@@ -208,8 +233,8 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
                 aria-label={`Comprar do monte, ${match.stockCount} cartas`}>
                 <span className="card back" /><span>Monte<b>{match.stockCount}</b></span>
               </button>
-              <button className={`pile discard-pile ${canTakeDiscard ? 'ready' : ''}`} onClick={() => setPanel('discard')}
-                aria-label={`Ver o lixo, ${match.discard.length} cartas`}>
+              <button className={`pile discard-pile ${canTakeDiscard ? 'ready' : ''} ${canDiscard ? 'drop-ready' : ''}`}
+                onClick={tapDiscardPile} aria-label={canDiscard ? 'Jogar carta selecionada no lixo' : `Ver o lixo, ${match.discard.length} cartas`}>
                 <span className="discard-preview" aria-hidden="true">
                   {visibleDiscard.length === 0 ? <span className="card none" /> : visibleDiscard.map((card) => <CardFace key={card} card={card} />)}
                 </span>
@@ -266,8 +291,7 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
             <button className={mustOpen ? '' : 'primary'} disabled={!canPlay || draft.selected.length < 3} onClick={layDown}>
               {mustOpen ? 'Separar jogo' : 'Baixar jogo'}
             </button>
-            <button className="discard" disabled={!canPlay || draft.selected.length !== 1}
-              onClick={() => { clearErrors(); void send({ type: 'play', action: { type: 'discard', card: draft.selected[0] } }) }}>
+            <button className="discard" disabled={!canDiscard} onClick={discardSelected}>
               Descartar
             </button>
           </div>

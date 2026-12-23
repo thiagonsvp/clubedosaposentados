@@ -218,4 +218,11 @@ describe('jogar', () => {
     expect(t.seats).toContain('e')
     expect(run(t, 'a', { type: 'start' }).table.lastResult).toBeNull()
   })
+  test('revela as quatro mãos somente no resultado final', () => {
+    const table = aboutToWin('abcd')
+    table.match!.round.hands = [cs('9S'), cs('KD'), cs('QD'), cs('JD')]
+    expect(table.lastResult).toBeNull()
+    const finished = run(table, 'a', WIN).table
+    expect(finished.lastResult?.hands).toEqual({ a: [], b: cs('KD'), c: cs('QD'), d: cs('JD') })
+  })
 })

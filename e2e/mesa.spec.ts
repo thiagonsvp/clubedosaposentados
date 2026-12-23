@@ -3,6 +3,35 @@ import { buildMeld, type Meld } from '../supabase/functions/_shared/game/melds.t
 import { cs } from '../tests/helpers.ts'
 import { hand, openTable, serverState, start } from './helpers.ts'
 
+test('toque na área dos jogos baixa cartas e toque no lixo descarta uma carta', async ({ browser }) => {
+  const { pages: [ana], tableId } = await openTable(browser, ['Ana', 'Beto', 'Caio', 'Duda'])
+  await start(ana)
+  const { state } = await serverState(tableId)
+  const match = state.match!
+  await serverState(tableId, {
+    ...state,
+    match: {
+      ...match,
+      round: { ...match.round, turn: 0, phase: 'play', discard: cs('9H'),
+        hands: [cs('4C 5C 6C 9S 10S'), cs('KD'), cs('QD'), cs('JD')] },
+    },
+  })
+  await expect(hand(ana)).toHaveCount(5)
+  await ana.getByRole('button', { name: 'Ver o lixo, 1 cartas' }).click()
+  await ana.getByRole('button', { name: 'Fechar' }).click()
+
+  for (const name of ['4 de paus', '5 de paus', '6 de paus']) await ana.getByRole('button', { name }).click()
+  await expect(ana.getByRole('button', { name: 'Colocar cartas selecionadas na área Nós' })).toBeVisible()
+  await ana.locator('.felt > section').last().click({ position: { x: 130, y: 85 } })
+  await expect(hand(ana)).toHaveCount(2)
+  expect((await serverState(tableId)).state.match!.round.melds[0]).toHaveLength(1)
+
+  await ana.getByRole('button', { name: '9 de espadas' }).click()
+  await ana.getByRole('button', { name: 'Jogar carta selecionada no lixo' }).click()
+  await expect(hand(ana)).toHaveCount(1)
+  expect((await serverState(tableId)).state.match!.round.discard.at(-1)).toBe(cs('9S')[0])
+})
+
 test('carta descartada que volta do lixo não vem selecionada; espectador pode sair', async ({ browser }) => {
   const { pages: [ana, , , , eva], tableId } = await openTable(browser, ['Ana', 'Beto', 'Caio', 'Duda', 'Eva'])
   await start(ana)
@@ -69,8 +98,9 @@ test('40 cartas em tela baixa: os jogos da mesa continuam visíveis e tocáveis'
   expect(left.y).toBeGreaterThanOrEqual(middle.y)
   expect(right.y + right.height).toBeLessThanOrEqual(middle.y + middle.height)
   for (const side of ['left', 'right']) {
+    await expect(ana.locator(`.player.${side} .player-avatar`)).toBeVisible()
     for (const part of ['small', 'strong', 'span']) {
-      await expect(ana.locator(`.player.${side} ${part}`)).toHaveCSS('writing-mode', 'vertical-rl')
+      await expect(ana.locator(`.player.${side} ${part}`)).toHaveCSS('writing-mode', 'horizontal-tb')
     }
   }
   const enemies = (await ana.locator('.felt > section').first().boundingBox())!

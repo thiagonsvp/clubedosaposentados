@@ -1,4 +1,4 @@
-import { type RandomInt, shuffled } from '../game/cards.ts'
+import { type CardId, type RandomInt, shuffled } from '../game/cards.ts'
 import { chooseBotAction } from '../game/bot.ts'
 import { applyMatch, type Match, type MatchAction, newMatch } from '../game/match.ts'
 import type { RoundScore, RuleError, Seat } from '../game/round.ts'
@@ -21,6 +21,8 @@ export interface MatchResult {
   history: [RoundScore, RoundScore][]
   draw: Draw | null
   names?: Record<string, string>
+  /** Cartas que cada jogador ainda tinha quando a partida terminou. */
+  hands?: Record<string, CardId[]>
 }
 
 export interface TableState {
@@ -247,6 +249,7 @@ function play(t: TableState, actor: string, action: MatchAction, ctx: Ctx): Resu
       lastResult: {
         winners: pair(winner), losers: pair(1 - winner), scores: match.scores, history: match.history,
         draw: next.draw, names: t.members,
+        hands: Object.fromEntries(t.seats.map((id, seat) => [id!, [...match.round.hands[seat]]])),
       },
     },
   }
