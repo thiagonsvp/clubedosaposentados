@@ -132,11 +132,11 @@ test('40 cartas em tela baixa: os jogos da mesa continuam visíveis e tocáveis'
   await mobile.close()
 })
 
-test('zoom inicial de 56,25% no celular', async ({ browser }) => {
+test('zoom inicial de 75% no celular', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true })
   const page = await context.newPage()
   await page.goto('/')
-  expect(await page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(.5625, 2)
+  expect(await page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(.75, 2)
   await context.close()
 })
 

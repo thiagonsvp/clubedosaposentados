@@ -25,12 +25,10 @@ export function Hand({ hand, draft, fresh, freshSource, focusCard, onToggle }: {
   const fullHeight = wide ? 132 : 126
   const usableWidth = Math.max(120, availableWidth - 8)
   const overlap = .62
-  const maxPerRow = Math.max(1, Math.floor((usableWidth / 46 - 1) / overlap) + 1)
-  const rows = Math.max(1, Math.ceil(cards.length / maxPerRow))
-  const perRow = Math.max(1, Math.ceil(cards.length / rows))
-  const cardWidth = Math.min(fullWidth, Math.floor(usableWidth / (1 + (perRow - 1) * overlap)))
+  const cardWidth = Math.max(40, Math.min(fullWidth, Math.floor(usableWidth / (1 + Math.max(0, cards.length - 1) * overlap))))
   const cardHeight = Math.round(fullHeight * cardWidth / fullWidth)
-  const step = Math.max(1, Math.floor(cardWidth * overlap))
+  const step = Math.max(30, Math.floor(cardWidth * overlap))
+  const perRow = Math.max(1, Math.min(cards.length, Math.floor((usableWidth - cardWidth) / step) + 1))
   useEffect(() => {
     if (focusCard === null) return
     const target = handRef.current?.querySelector<HTMLElement>(`[data-card="${focusCard}"]`)

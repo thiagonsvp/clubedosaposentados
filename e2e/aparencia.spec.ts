@@ -29,12 +29,33 @@ test('personalização da mesa e do baralho fica salva no celular', async ({ bro
   await page.goto(`/mesa/${tableId}`)
   await expect(page.locator('.board')).toHaveAttribute('data-table-theme', 'night')
   await expect(page.locator('.board')).toHaveAttribute('data-deck-theme', 'red')
-  expect(await page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(.5625, 2)
+  expect(await page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(.75, 2)
   expect((await page.locator('.felt .card.mini').first().boundingBox())!.width).toBeGreaterThanOrEqual(45)
   expect((await page.locator('.hand .card').first().boundingBox())!.width).toBeGreaterThanOrEqual(45)
   expect(await page.locator('.hand-scroll').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   await page.screenshot({ path: 'test-results/mesa-vidro-noturno-baralho-vermelho.png' })
   await page.screenshot({ path: 'test-results/mesa-laterais-verticais.png' })
+
+  const original = (await serverState(tableId)).state.match!.round.hands[0]
+  async function setHand(cards: typeof original) {
+    const { state: current } = await serverState(tableId)
+    await serverState(tableId, { ...current, match: { ...current.match!, round: {
+      ...current.match!.round, hands: [cards, ...current.match!.round.hands.slice(1)],
+    } } })
+  }
+  const initialCardWidth = (await page.locator('.hand .card').first().boundingBox())!.width
+  await setHand(cs('3S 4S 5S 6S 7S 8S 9S 10S JS QS KS 3H 4H 5H 6H 7H 8H 9H'))
+  await expect(page.locator('.hand-card')).toHaveCount(18)
+  await expect.poll(() => page.evaluate(() => window.visualViewport?.scale)).toBeLessThan(.75)
+  const crowdedCardWidth = (await page.locator('.hand .card').first().boundingBox())!.width
+  expect(crowdedCardWidth).toBeLessThan(initialCardWidth)
+  expect(await page.locator('.hand-scroll').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+  await setHand(cs('3S 4S 5S 6S 7S'))
+  await expect(page.locator('.hand-card')).toHaveCount(5)
+  await expect.poll(() => page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(.75, 2)
+  expect((await page.locator('.hand .card').first().boundingBox())!.width).toBeGreaterThan(crowdedCardWidth)
+  await setHand(original)
+  await expect(page.locator('.hand-card')).toHaveCount(original.length)
 
   await page.getByRole('button', { name: 'Menu' }).click()
   await page.getByRole('button', { name: 'Personalizar mesa e baralho' }).click()

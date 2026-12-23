@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, useLocation } from 'wouter'
 import type { CardId } from '../../supabase/functions/_shared/game/cards.ts'
 import { buildMeld, type WildSide, wildSides } from '../../supabase/functions/_shared/game/melds.ts'
@@ -40,6 +40,15 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
   const myTeam = teamOf(base)
   const teams = [myTeam, (1 - myTeam) as 0 | 1] as const
   const hand = match.hand ?? NO_HAND
+
+  useEffect(() => {
+    const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+    if (!viewport) return
+    const previous = viewport.content
+    const scale = Math.max(.5625, .75 - Math.max(0, hand.length - 11) * .00625)
+    viewport.content = `width=device-width, initial-scale=${scale.toFixed(4)}, viewport-fit=cover`
+    return () => { viewport.content = previous }
+  }, [hand.length])
 
   const [rawDraft, setDraft] = useState(EMPTY_DRAFT)
   const [round, setRound] = useState(match.roundNumber)
