@@ -12,6 +12,8 @@ export interface MatchView extends Pick<Match, 'scores' | 'roundNumber' | 'statu
   handCounts: number[]
   /** null para quem assiste. */
   hand: CardId[] | null
+  /** Reveladas a todos somente depois que a rodada terminou. */
+  finalHands: CardId[][] | null
   soleDiscard: CardId | null
   recentMoves: { seat: Seat; text: string }[]
 }
@@ -40,6 +42,7 @@ export function viewFor(m: Match, seat: Seat | null): MatchView {
     mortosCount: r.mortos.length,
     handCounts: r.hands.map((h) => h.length),
     hand: seat === null ? null : r.hands[seat],
+    finalHands: m.status === 'round_over' || m.status === 'finished' ? r.hands.map((h) => [...h]) : null,
     soleDiscard: seat === r.turn ? r.soleDiscard : null,
   }
 }

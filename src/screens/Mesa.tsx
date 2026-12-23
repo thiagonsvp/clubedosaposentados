@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, useLocation } from 'wouter'
 import type { CardId } from '../../supabase/functions/_shared/game/cards.ts'
 import { buildMeld, type WildSide, wildSides } from '../../supabase/functions/_shared/game/melds.ts'
@@ -33,6 +33,15 @@ const DECK_THEMES: { id: DeckTheme; label: string }[] = [
 ]
 const NO_HAND: CardId[] = []
 
+function fitMelds(section: HTMLElement) {
+  const content = section.querySelector<HTMLElement>('.melds')
+  if (!content) return
+  for (let percent = 100; percent >= 45; percent -= 5) {
+    content.style.zoom = String(percent / 100)
+    if (section.scrollHeight <= section.clientHeight + 1 && section.scrollWidth <= section.clientWidth + 1) break
+  }
+}
+
 export function Mesa({ table, view, match }: { table: TableHook; view: TableView; match: MatchView }) {
   const { busy, send } = table
   const me = view.mySeat
@@ -40,15 +49,27 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
   const myTeam = teamOf(base)
   const teams = [myTeam, (1 - myTeam) as 0 | 1] as const
   const hand = match.hand ?? NO_HAND
+  const tableCardCount = match.melds.flat().reduce((total, meld) => total + meld.cards.length, 0)
+  const sectionRefs = useRef<[HTMLElement | null, HTMLElement | null]>([null, null])
 
   useEffect(() => {
     const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
     if (!viewport) return
     const previous = viewport.content
-    const scale = Math.max(.5625, .75 - Math.max(0, hand.length - 11) * .00625)
+    const crowd = Math.max(hand.length - 11, (tableCardCount - 10) * 1.2, 0)
+    const scale = Math.max(.5625, .75 - crowd * .00625)
     viewport.content = `width=device-width, initial-scale=${scale.toFixed(4)}, viewport-fit=cover`
     return () => { viewport.content = previous }
-  }, [hand.length])
+  }, [hand.length, tableCardCount])
+
+  useLayoutEffect(() => {
+    const sections = sectionRefs.current.filter((section): section is HTMLElement => section !== null)
+    const fit = () => sections.forEach(fitMelds)
+    fit()
+    const observer = new ResizeObserver(fit)
+    sections.forEach((section) => observer.observe(section))
+    return () => observer.disconnect()
+  }, [match.melds, hand.length])
 
   const [rawDraft, setDraft] = useState(EMPTY_DRAFT)
   const [round, setRound] = useState(match.roundNumber)
@@ -197,7 +218,7 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
     const t = teams[i]
     const gameCount = match.melds[t].length
     return (
-      <section key={t} className={t === myTeam && canLayDown ? 'meld-target' : ''} aria-label={`Jogos na mesa: ${names[i]}`}>
+      <section key={t} ref={(node) => { sectionRefs.current[i] = node }} className={t === myTeam && canLayDown ? 'meld-target' : ''} aria-label={`Jogos na mesa: ${names[i]}`}>
         {t === myTeam && canLayDown && <button type="button" className="meld-area-action"
           aria-label="Colocar cartas selecionadas na área Nós" onClick={layDown} />}
         <h2>{names[i]}<small>· {gameCount === 0 ? 'Nada na mesa ainda' : `${gameCount} ${gameCount === 1 ? 'jogo' : 'jogos'}`}</small>
@@ -294,7 +315,8 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
                 ))}
               </div>
             )}
-            <Hand hand={hand} draft={draft} fresh={known.fresh} freshSource={known.source} focusCard={known.focus} onToggle={pick} />
+            <Hand hand={hand} draft={draft} fresh={known.fresh} freshSource={known.source} focusCard={known.focus}
+              tableCardCount={tableCardCount} onToggle={pick} />
           </div>
           <div className="actions">
             {mustOpen && (
@@ -315,6 +337,7 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
 
       {match.status === 'round_over' && (
         <ResumoRodada match={match} teams={teams} names={names} canContinue={me !== null} busy={busy} error={table.error}
+          players={view.seats.map((id, seat) => ({ id: id ?? String(seat), name: nameOf(seat as Seat), cards: match.finalHands?.[seat] ?? [] }))}
           wentOutName={match.wentOut === null ? null : nameOf(match.wentOut)}
           onNext={() => void send({ type: 'play', action: { type: 'next_round' } })} />
       )}

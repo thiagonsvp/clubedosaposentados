@@ -140,6 +140,48 @@ test('zoom inicial de 75% no celular', async ({ browser }) => {
   await context.close()
 })
 
+test('mesa com vários jogos ajusta as cartas baixadas sem cortar os painéis', async ({ browser }) => {
+  const { pages: [ana], tableId } = await openTable(browser, ['Ana', 'Beto', 'Caio', 'Duda'])
+  await start(ana)
+  const { state } = await serverState(tableId)
+  const m = state.match!
+  const game = (id: string, cards: string) => buildMeld(id, cs(cards)) as Meld
+  await serverState(tableId, { ...state, match: { ...m, round: { ...m.round, turn: 1,
+    hands: [cs('8S 6D 8D 10C QC'), cs('KD'), cs('QD'), cs('JD')],
+    melds: [
+      [game('1', '3H 4H 5H 6H 7H 8H 9H 10H JH QH KH'), game('2', '3S 4S 5S 6S')],
+      [game('3', '4H 5H 6H'), game('4', '3C 4C 5C'), game('5', 'JS QS KS'), game('6', '3D 4D 5D')],
+    ],
+  } } })
+  const session = await ana.evaluate(() => localStorage.getItem('buraco.sessao')!)
+  const narrow = await browser.newContext({ viewport: { width: 495, height: 910 } })
+  await narrow.addInitScript((value) => localStorage.setItem('buraco.sessao', value), session)
+  const page = await narrow.newPage()
+  await page.goto(`/mesa/${tableId}`)
+  await expect(page.locator('.felt > section').first().locator('.meld')).toHaveCount(4)
+  await page.screenshot({ path: 'test-results/mesa-cheia-responsiva.png' })
+  expect((await page.locator('.hand-card .card').first().boundingBox())!.width).toBeLessThan(78)
+  for (const section of await page.locator('.felt > section').all()) {
+    expect(await section.evaluate((element) => element.scrollHeight <= element.clientHeight + 1)).toBe(true)
+    expect(await section.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+  }
+  const { state: crowdedState } = await serverState(tableId)
+  await serverState(tableId, { ...crowdedState, match: { ...crowdedState.match!, round: {
+    ...crowdedState.match!.round,
+    melds: [
+      [...crowdedState.match!.round.melds[0], game('7', '3D 4D 5D'), game('8', '6D 7D 8D')],
+      [...crowdedState.match!.round.melds[1], game('9', '6C 7C 8C')],
+    ],
+  } } })
+  await page.reload()
+  await expect(page.locator('.felt > section').first().locator('.meld')).toHaveCount(5)
+  expect((await page.locator('.felt .card.mini').first().boundingBox())!.width).toBeLessThan(48)
+  for (const section of await page.locator('.felt > section').all()) {
+    expect(await section.evaluate((element) => element.scrollHeight <= element.clientHeight + 1)).toBe(true)
+  }
+  await narrow.close()
+})
+
 test('jogada faz som de carta e a vez do jogador toca o aviso forte', async ({ browser }) => {
   const { pages: [ana], tableId } = await openTable(browser, ['Ana', 'Beto', 'Caio', 'Duda'])
   await start(ana)
@@ -205,6 +247,11 @@ test('após acabar o monte, a próxima pessoa usa o lixo e encerra ao descartar'
   await beto.getByRole('button', { name: 'Rei de ouros' }).click()
   await beto.getByRole('button', { name: 'Descartar' }).click()
   await expect(beto.getByRole('heading', { name: 'O monte acabou' })).toBeVisible()
+  const revealed = beto.getByRole('region', { name: 'Cartas restantes de todos os jogadores' })
+  await expect(revealed.locator('.revealed-hand')).toHaveCount(4)
+  await expect(revealed.getByRole('img', { name: '8 de espadas' })).toBeVisible()
+  await expect(revealed.getByRole('img', { name: 'Valete de ouros' })).toBeVisible()
+  await expect(revealed.getByRole('img', { name: 'Dama de ouros' })).toBeVisible()
   const handRow = beto.locator('.round-over .score-row-hand')
   await expect(handRow).toHaveCSS('display', 'table-row')
   const tableCells = await beto.locator('.round-over .score-row-table td').all()
@@ -215,5 +262,28 @@ test('após acabar o monte, a próxima pessoa usa o lixo e encerra ao descartar'
     expect(handCell.x).toBeCloseTo(tableCell.x, 1)
   }
   await beto.screenshot({ path: 'test-results/resumo-alinhado.png' })
+  expect((await serverState(tableId)).state.match?.status).toBe('round_over')
+})
+
+test('batida que encerra só a rodada revela as quatro mãos', async ({ browser }) => {
+  const { pages: [ana], tableId } = await openTable(browser, ['Ana', 'Beto', 'Caio', 'Duda'])
+  await start(ana)
+  const { state } = await serverState(tableId)
+  const match = state.match!
+  const clean = buildMeld('batida', cs('AC 2C 3C 4C 5C 6C 7C')) as Meld
+  await serverState(tableId, { ...state, match: { ...match, round: {
+    ...match.round, turn: 0, phase: 'play', mortos: [], mortosTaken: [1, 1], melds: [[clean], []],
+    hands: [cs('9S'), cs('KD'), cs('3D'), cs('4D')],
+  } } })
+  await expect(hand(ana)).toHaveCount(1)
+  await hand(ana).first().click()
+  await ana.getByRole('button', { name: 'Descartar' }).click()
+  await expect(ana.getByRole('heading', { name: /bateu/ })).toBeVisible()
+  const revealed = ana.getByRole('region', { name: 'Cartas restantes de todos os jogadores' })
+  await expect(revealed.locator('.revealed-hand')).toHaveCount(4)
+  for (const card of ['Rei de ouros', '3 de ouros', '4 de ouros']) {
+    await expect(revealed.getByRole('img', { name: card })).toBeVisible()
+  }
+  await expect(revealed.getByText('Sem cartas na mão')).toBeVisible()
   expect((await serverState(tableId)).state.match?.status).toBe('round_over')
 })

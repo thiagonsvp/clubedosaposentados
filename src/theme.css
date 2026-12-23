@@ -123,6 +123,15 @@ input {
 .revealed-hand h3 { margin: 0; font-size: 1rem; }
 .revealed-hand header span { flex: none; color: #c9e0eb; font-size: .8rem; }
 .revealed-cards { display: flex; flex-wrap: wrap; gap: .35rem; }
+.round-over { width: min(100%, 36rem); background: linear-gradient(145deg, #355574, #263b5b 55%, #352f5a); }
+.round-over .hands-reveal { margin: .9rem 0; }
+.round-over .hands-reveal h2 { margin-bottom: .55rem; font-size: 1.15rem; }
+.round-over .hands-reveal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.round-over .revealed-hand { padding: .55rem; border-radius: 10px; }
+.round-over .revealed-hand header { margin-bottom: .35rem; }
+.round-over .revealed-cards { gap: .25rem; }
+.round-over .revealed-cards .card.mini { width: 32px; height: 44px; }
+.round-over > .primary { position: sticky; bottom: 0; width: 100%; margin-top: .75rem; }
 @media (min-width: 40rem) {
   .hands-reveal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

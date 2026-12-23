@@ -3,9 +3,9 @@ import type { CardId } from '../../supabase/functions/_shared/game/cards.ts'
 import { type Draft, sortHand } from '../selection.ts'
 import { CardFace, cardName } from './Card.tsx'
 
-export function Hand({ hand, draft, fresh, freshSource, focusCard, onToggle }: {
+export function Hand({ hand, draft, fresh, freshSource, focusCard, tableCardCount, onToggle }: {
   hand: CardId[]; draft: Draft; fresh: CardId[]; freshSource: 'stock' | 'discard' | null
-  focusCard: CardId | null; onToggle: (card: CardId) => void
+  focusCard: CardId | null; tableCardCount: number; onToggle: (card: CardId) => void
 }) {
   const handRef = useRef<HTMLDivElement>(null)
   const [availableWidth, setAvailableWidth] = useState(390)
@@ -21,8 +21,9 @@ export function Hand({ hand, draft, fresh, freshSource, focusCard, onToggle }: {
     return () => observer.disconnect()
   }, [])
   const wide = window.innerWidth >= 768
-  const fullWidth = wide ? 88 : 78
-  const fullHeight = wide ? 132 : 126
+  const tableScale = Math.max(.78, 1 - Math.max(0, tableCardCount - 10) * .012)
+  const fullWidth = Math.round((wide ? 88 : 78) * tableScale)
+  const fullHeight = Math.round((wide ? 132 : 126) * tableScale)
   const usableWidth = Math.max(120, availableWidth - 8)
   const overlap = .62
   const cardWidth = Math.max(40, Math.min(fullWidth, Math.floor(usableWidth / (1 + Math.max(0, cards.length - 1) * overlap))))
