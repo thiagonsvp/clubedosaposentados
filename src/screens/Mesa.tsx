@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Link, useLocation } from 'wouter'
 import type { CardId } from '../../supabase/functions/_shared/game/cards.ts'
 import { buildMeld, type WildSide, wildSides } from '../../supabase/functions/_shared/game/melds.ts'
@@ -204,10 +204,19 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
     )
   }
 
-  const visibleDiscard = match.discard.slice(-5)
+  const visibleDiscard = match.discard.slice(-12)
+  const discardWidth = visibleDiscard.length === 0 ? 42 : Math.round(70 - (visibleDiscard.length - 1) * 3.1)
+  const discardStyle = {
+    '--discard-card-width': `${discardWidth}px`,
+    '--discard-card-height': `${Math.round(discardWidth * 1.43)}px`,
+    '--discard-card-overlap': `${-Math.round(discardWidth * .68)}px`,
+  } as CSSProperties
   return (
     <main className="board" data-table-theme={tableTheme} data-deck-theme={deckTheme}>
       <header className="scoreboard">
+        <div className="score-mortos" aria-label={`${match.mortosCount} ${match.mortosCount === 1 ? 'morto' : 'mortos'} restantes`}>
+          <span className="card back morto-icon" aria-hidden="true" /><span>Mortos <b>{match.mortosCount}</b></span>
+        </div>
         <div className={`score-pill ${match.scores.some((score) => Math.abs(score) >= 1000) ? 'compact' : ''}`}>
           <div className="score-team score-team-0"><span>{names[0]}</span><strong>{points(match.scores[teams[0]])}</strong>{match.vulnerable[teams[0]] && <em>Vulnerável</em>}</div>
           <span className="score-divider" aria-hidden="true">—</span>
@@ -235,14 +244,11 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
               </button>
               <button className={`pile discard-pile ${canTakeDiscard ? 'ready' : ''} ${canDiscard ? 'drop-ready' : ''}`}
                 onClick={tapDiscardPile} aria-label={canDiscard ? 'Jogar carta selecionada no lixo' : `Ver o lixo, ${match.discard.length} cartas`}>
-                <span className="discard-preview" aria-hidden="true">
+                <span className="discard-preview" style={discardStyle} aria-hidden="true">
                   {visibleDiscard.length === 0 ? <span className="card none" /> : visibleDiscard.map((card) => <CardFace key={card} card={card} />)}
                 </span>
                 <span>Lixo<b>{match.discard.length}</b></span>
               </button>
-              <div className="pile morto-pile">
-                {match.mortosCount > 0 && <span className="card back" />}<span>Mortos<b>{match.mortosCount}</b></span>
-              </div>
             </div>
             {player(3, 'right')}
           </div>
@@ -268,7 +274,7 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
               {known.fresh.length > 0 && <small className={`fresh-note ${known.source}`} role="status">
                 {known.source === 'discard' ? `${known.fresh.length} ${known.fresh.length === 1 ? 'carta' : 'cartas'} do lixo` : 'Carta do monte'}
               </small>}
-              {hand.length > 7 && known.fresh.length === 0 && <small className="hand-scroll-hint">Deslize para ver mais →</small>}</div>
+              {hand.length > 16 && known.fresh.length === 0 && <small className="hand-scroll-hint">Role para ver mais ↓</small>}</div>
             {draft.melds.length > 0 && (
               <div className="staged">
                 {draft.melds.map((m, i) => (

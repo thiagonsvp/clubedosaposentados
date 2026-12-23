@@ -42,14 +42,26 @@ test('chat com acentos e lixo ampliado no celular', async ({ browser }) => {
   await expect(lucia.locator('.score-tools .chat-badge')).toHaveCount(0)
   const { state } = await serverState(tableId)
   await serverState(tableId, { ...state, match: { ...state.match!, round: { ...state.match!.round, discard: cs('3S 4S 5S 6S 7S 8S') } } })
-  await expect(joao.locator('.discard-preview .card')).toHaveCount(5)
+  await expect(joao.locator('.discard-preview .card')).toHaveCount(6)
   const stock = (await joao.locator('.stock-pile').boundingBox())!
   const discard = (await joao.locator('.discard-pile').boundingBox())!
-  const morto = (await joao.locator('.morto-pile').boundingBox())!
   expect(stock.x + stock.width).toBeLessThan(discard.x)
-  expect(discard.x + discard.width).toBeLessThan(morto.x)
   expect(discard.width).toBeGreaterThan(stock.width)
-  expect(discard.width).toBeGreaterThan(morto.width)
+  const morto = (await joao.locator('.score-mortos').boundingBox())!
+  const score = (await joao.locator('.score-pill').boundingBox())!
+  expect(morto.x + morto.width).toBeLessThanOrEqual(score.x)
+  const sixCardsWidth = (await joao.locator('.discard-preview .card').first().boundingBox())!.width
+  await serverState(tableId, { ...state, match: { ...state.match!, round: { ...state.match!.round, discard: cs('3S 4S') } } })
+  await expect(joao.locator('.discard-preview .card')).toHaveCount(2)
+  expect((await joao.locator('.discard-preview .card').first().boundingBox())!.width).toBeGreaterThan(sixCardsWidth)
+  const many = cs('3S 4S 5S 6S 7S 8S 9S 10S JS QS KS 3H 4H 5H')
+  await serverState(tableId, { ...state, match: { ...state.match!, round: { ...state.match!.round, discard: many } } })
+  await expect(joao.locator('.discard-preview .card')).toHaveCount(12)
+  expect((await joao.locator('.discard-preview .card').first().boundingBox())!.width).toBeLessThan(sixCardsWidth)
+  await expect(joao.locator('.discard-preview .card').first()).toHaveAttribute('aria-label', '5 de espadas')
+  await joao.getByRole('button', { name: 'Ver o lixo, 14 cartas' }).click()
+  await expect(joao.locator('.card-grid .card')).toHaveCount(14)
+  await joao.getByRole('button', { name: 'Fechar' }).click()
   await expect(joao.locator('.score-pill')).toBeVisible()
   const chatButton = (await joao.getByRole('button', { name: 'Chat', exact: true }).boundingBox())!
   const menuButton = (await joao.getByRole('button', { name: 'Menu' }).boundingBox())!

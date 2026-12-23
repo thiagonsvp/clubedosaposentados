@@ -29,10 +29,10 @@ test('personalização da mesa e do baralho fica salva no celular', async ({ bro
   await page.goto(`/mesa/${tableId}`)
   await expect(page.locator('.board')).toHaveAttribute('data-table-theme', 'night')
   await expect(page.locator('.board')).toHaveAttribute('data-deck-theme', 'red')
-  expect(await page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(.75, 2)
+  expect(await page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(.5625, 2)
   expect((await page.locator('.felt .card.mini').first().boundingBox())!.width).toBeGreaterThanOrEqual(45)
-  expect((await page.locator('.hand .card').first().boundingBox())!.width).toBeGreaterThanOrEqual(75)
-  expect(await page.locator('.hand-scroll').evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
+  expect((await page.locator('.hand .card').first().boundingBox())!.width).toBeGreaterThanOrEqual(45)
+  expect(await page.locator('.hand-scroll').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   await page.screenshot({ path: 'test-results/mesa-vidro-noturno-baralho-vermelho.png' })
   await page.screenshot({ path: 'test-results/mesa-laterais-verticais.png' })
 

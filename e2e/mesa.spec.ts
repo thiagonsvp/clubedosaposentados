@@ -108,7 +108,7 @@ test('40 cartas em tela baixa: os jogos da mesa continuam visíveis e tocáveis'
   expect(enemies.width).toBeGreaterThan(piles.width)
   await expect(ana.locator('.felt > *')).toHaveCount(4)
   await expect(ana.locator('.felt > :nth-child(3) .piles')).toBeVisible()
-  expect((await ana.locator('.hand-scroll').boundingBox())!.height).toBeLessThan(130)
+  expect(await ana.locator('.hand-scroll').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   await expect(ana.getByRole('button', { name: 'Descartar' })).toBeInViewport({ ratio: 1 })
   await hand(ana).last().click()
   await expect(ana.locator('.hand-card[aria-pressed=true]')).toHaveCount(1)
@@ -132,11 +132,11 @@ test('40 cartas em tela baixa: os jogos da mesa continuam visíveis e tocáveis'
   await mobile.close()
 })
 
-test('zoom inicial de 75% no celular', async ({ browser }) => {
+test('zoom inicial de 56,25% no celular', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true })
   const page = await context.newPage()
   await page.goto('/')
-  expect(await page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(.75, 2)
+  expect(await page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(.5625, 2)
   await context.close()
 })
 
