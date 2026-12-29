@@ -61,6 +61,12 @@ test('carta descartada que volta do lixo não vem selecionada; espectador pode s
   })
   expect(nextCardIsReadable).toBe(true)
   await expect(ana.locator('.hand-card[aria-pressed=true]')).toHaveCount(0)
+  const pickedFromDiscard = ana.locator('.hand-card.fresh-discard').first()
+  await pickedFromDiscard.click()
+  await expect(pickedFromDiscard).toHaveAttribute('aria-pressed', 'true')
+  expect(await pickedFromDiscard.evaluate((card) => getComputedStyle(card).zIndex)).toBe('auto')
+  expect(await pickedFromDiscard.locator('.card').evaluate((card) => getComputedStyle(card).boxShadow)).toContain('41, 185, 122')
+  await ana.screenshot({ path: 'test-results/carta-do-lixo-selecionada.png' })
 
   await eva.getByRole('button', { name: 'Menu' }).click()
   await eva.getByRole('button', { name: 'Sair da mesa' }).click()
