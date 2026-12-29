@@ -774,6 +774,12 @@ body:has(.board[data-table-theme='night']) { background: #09131f; }
 .board .hand-card { width: var(--step); }
 .board .hand .card { border-radius: 5px; box-shadow: 0 1px 7px #0007; pointer-events: none; }
 .board .hand-card.on .card { box-shadow: 0 0 0 2px #46d793, 0 0 12px #30b5788c; }
+.board .staged { gap: .25rem; margin-bottom: .25rem; }
+.board .staged button { min-height: 0; gap: 0; padding: 2px; border-width: 1px; border-radius: 5px; }
+.board .staged .card.mini { width: 20px; height: 30px; border-radius: 2px; }
+.board .staged .mini .card-index { inset: 1px 0 auto; width: auto; }
+.board .staged .mini .card-index b { font-size: .9rem; }
+.board .staged .mini .card-index i { font-size: .7rem; }
 
 .chat-open { position: relative; }
 .chat-open.has-unread {

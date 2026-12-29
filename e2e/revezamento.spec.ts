@@ -78,6 +78,9 @@ test('mão de 32 cartas cabe na largura de 360 px e, rolando, todas são tocáve
   await expect(ana.locator('.floating-actions').getByRole('button', { name: 'Separar jogo' })).toBeInViewport({ ratio: 1 })
   await ana.getByRole('button', { name: 'Separar jogo' }).click()
   await expect(ana.getByRole('button', { name: 'Separar jogo' })).toHaveCount(0)
+  const separatedCard = (await ana.locator('.staged .card.mini').first().boundingBox())!
+  expect(separatedCard.width).toBeLessThanOrEqual(22)
+  expect(separatedCard.height).toBeLessThanOrEqual(32)
   await expect(ana.getByRole('button', { name: 'Baixar (55 de 75)' })).toBeDisabled()
   for (const n of ['Valete de copas', 'Dama de copas', 'Rei de copas']) await pick(n)
   await ana.getByRole('button', { name: 'Separar jogo' }).click()
