@@ -43,7 +43,7 @@ test('carta descartada que volta do lixo não vem selecionada; espectador pode s
   await put({ turn: 0, phase: 'play', discard: cs('KC 4C'), hands: [cs('5H 9S JD'), cs('KD'), cs('QD'), cs('3D')] })
   await expect(hand(ana)).toHaveCount(3)
   await ana.getByRole('button', { name: '5 de copas' }).click()
-  await ana.getByRole('button', { name: 'Descartar' }).click()
+  await ana.getByRole('button', { name: 'Jogar carta selecionada no lixo' }).click()
   await expect(hand(ana)).toHaveCount(2)
   await put({ turn: 0, phase: 'draw', discard: cs('KC 4C 5H'), hands: [cs('9S JD'), cs('KD'), cs('QD'), cs('3D')] })
   await expect(ana.getByText('Sua vez: compre')).toBeVisible()
@@ -109,9 +109,12 @@ test('40 cartas em tela baixa: os jogos da mesa continuam visíveis e tocáveis'
   await expect(ana.locator('.felt > *')).toHaveCount(4)
   await expect(ana.locator('.felt > :nth-child(3) .piles')).toBeVisible()
   expect(await ana.locator('.hand-scroll').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
-  await expect(ana.getByRole('button', { name: 'Descartar' })).toBeInViewport({ ratio: 1 })
+  await expect(ana.getByRole('button', { name: 'Descartar' })).toHaveCount(0)
+  await expect(ana.getByRole('button', { name: 'Baixar jogo' })).toHaveCount(0)
+  await expect(ana.locator('.mine-area')).not.toContainText('Descartar')
   await hand(ana).last().click()
   await expect(ana.locator('.hand-card[aria-pressed=true]')).toHaveCount(1)
+  await expect(ana.getByRole('button', { name: 'Jogar carta selecionada no lixo' })).toBeInViewport({ ratio: 1 })
   await ana.screenshot({ path: 'test-results/tela-baixa.png' })
   await ana.getByRole('button', { name: 'Colocar as cartas escolhidas neste jogo' }).click()
   await expect(ana.getByText('precisa ser todo do mesmo naipe')).toBeVisible()
@@ -122,7 +125,7 @@ test('40 cartas em tela baixa: os jogos da mesa continuam visíveis e tocáveis'
   await mobile.addInitScript((value) => localStorage.setItem('buraco.sessao', value), session)
   const mobilePage = await mobile.newPage()
   await mobilePage.goto(`/mesa/${tableId}`)
-  await expect(mobilePage.getByRole('button', { name: 'Descartar' })).toBeInViewport({ ratio: 1 })
+  await expect(mobilePage.getByRole('button', { name: 'Descartar' })).toHaveCount(0)
   await mobilePage.screenshot({ path: 'test-results/mesa-celular.png' })
   await mobilePage.getByRole('button', { name: 'Menu' }).click()
   await mobilePage.getByRole('button', { name: 'Som: ligado' }).click()
@@ -138,6 +141,42 @@ test('zoom inicial de 75% no celular', async ({ browser }) => {
   await page.goto('/')
   expect(await page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(.75, 2)
   await context.close()
+})
+
+test('canastra limpa mostra as pontas e a suja mantém todas as cartas', async ({ browser }) => {
+  const { pages: [ana], tableId } = await openTable(browser, ['Ana', 'Beto', 'Caio', 'Duda'])
+  await start(ana)
+  const { state } = await serverState(tableId)
+  const match = state.match!
+  await serverState(tableId, { ...state, match: { ...match, round: {
+    ...match.round, turn: 0, phase: 'play', opened: [true, false],
+    hands: [cs('10H KD'), cs('JD'), cs('QD'), cs('KS')],
+    melds: [[
+      buildMeld('limpa', cs('3H 4H 5H 6H 7H 8H 9H')) as Meld,
+      buildMeld('suja', cs('3C 4C 5C 2S 7C 8C 9C')) as Meld,
+    ], []],
+  } } })
+  const session = await ana.evaluate(() => localStorage.getItem('buraco.sessao')!)
+  const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  await mobile.addInitScript((value) => localStorage.setItem('buraco.sessao', value), session)
+  const page = await mobile.newPage()
+  await page.goto(`/mesa/${tableId}`)
+  const clean = page.locator('.meld.clean-collapsed')
+  const dirty = page.locator('.meld.canasta:not(.clean-collapsed)')
+  await expect(clean.locator('.card')).toHaveCount(2)
+  await expect(clean).toContainText('7 cartas')
+  await expect(clean.getByRole('img', { name: '3 de copas' })).toBeVisible()
+  await expect(clean.getByRole('img', { name: '9 de copas' })).toBeVisible()
+  await expect(dirty.locator('.card')).toHaveCount(7)
+  expect((await clean.locator('.card').first().boundingBox())!.width)
+    .toBe((await dirty.locator('.card').first().boundingBox())!.width)
+  await page.screenshot({ path: 'test-results/canastras-celular.png' })
+  await page.getByRole('button', { name: '10 de copas' }).click()
+  await expect(clean).toHaveAttribute('aria-label', 'Colocar as cartas escolhidas neste jogo')
+  await clean.click()
+  await expect(clean).toContainText('8 cartas')
+  await expect(clean.getByRole('img', { name: '10 de copas' })).toBeVisible()
+  await mobile.close()
 })
 
 test('mesa com vários jogos ajusta as cartas baixadas sem cortar os painéis', async ({ browser }) => {
@@ -160,7 +199,7 @@ test('mesa com vários jogos ajusta as cartas baixadas sem cortar os painéis', 
   await page.goto(`/mesa/${tableId}`)
   await expect(page.locator('.felt > section').first().locator('.meld')).toHaveCount(4)
   await page.screenshot({ path: 'test-results/mesa-cheia-responsiva.png' })
-  expect((await page.locator('.hand-card .card').first().boundingBox())!.width).toBeLessThan(78)
+  expect((await page.locator('.hand-card .card').first().boundingBox())!.width).toBe(60)
   for (const section of await page.locator('.felt > section').all()) {
     expect(await section.evaluate((element) => element.scrollHeight <= element.clientHeight + 1)).toBe(true)
     expect(await section.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
@@ -169,15 +208,22 @@ test('mesa com vários jogos ajusta as cartas baixadas sem cortar os painéis', 
   await serverState(tableId, { ...crowdedState, match: { ...crowdedState.match!, round: {
     ...crowdedState.match!.round,
     melds: [
-      [...crowdedState.match!.round.melds[0], game('7', '3D 4D 5D'), game('8', '6D 7D 8D')],
-      [...crowdedState.match!.round.melds[1], game('9', '6C 7C 8C')],
+      [...crowdedState.match!.round.melds[0], game('9', '6C 7C 8C')],
+      [...crowdedState.match!.round.melds[1], game('7', '3D 4D 5D'), game('8', '6D 7D 8D'),
+        game('10', '6H 7H 8H'), game('11', '6S 7S 8S')],
     ],
   } } })
   await page.reload()
-  await expect(page.locator('.felt > section').first().locator('.meld')).toHaveCount(5)
-  expect((await page.locator('.felt .card.mini').first().boundingBox())!.width).toBeLessThan(48)
+  await expect(page.locator('.felt > section').first().locator('.meld')).toHaveCount(8)
+  const cards = page.locator('.felt > section').first().locator('.meld').first().locator('.card.mini')
+  const first = (await cards.first().boundingBox())!
+  const second = (await cards.nth(1).boundingBox())!
+  expect(first.width).toBe(48)
+  expect(second.x - first.x).toBeLessThan(48)
+  await page.screenshot({ path: 'test-results/mesa-muito-cheia.png' })
   for (const section of await page.locator('.felt > section').all()) {
-    expect(await section.evaluate((element) => element.scrollHeight <= element.clientHeight + 1)).toBe(true)
+    await section.locator('.meld').last().scrollIntoViewIfNeeded()
+    await expect(section.locator('.meld').last()).toBeInViewport({ ratio: 1 })
   }
   await narrow.close()
 })
@@ -236,16 +282,16 @@ test('após acabar o monte, a próxima pessoa usa o lixo e encerra ao descartar'
   })
   await expect(hand(ana)).toHaveCount(2)
   await ana.getByRole('button', { name: '9 de espadas' }).click()
-  await ana.getByRole('button', { name: 'Descartar' }).click()
+  await ana.getByRole('button', { name: 'Jogar carta selecionada no lixo' }).click()
   await expect(beto.locator('.status')).toContainText('Última vez: pegue o lixo')
   await expect(beto.getByRole('button', { name: /Comprar do monte/ })).toBeDisabled()
   await beto.getByRole('button', { name: /Ver o lixo/ }).click()
   await beto.getByRole('button', { name: 'Pegar o lixo' }).click()
   for (const rank of [7, 8, 9]) await beto.getByRole('button', { name: `${rank} de ouros` }).click()
-  await beto.getByRole('button', { name: 'Baixar jogo' }).click()
+  await beto.getByRole('button', { name: 'Colocar cartas selecionadas na área Nós' }).click()
   await expect(beto.locator('.status')).toContainText('Última vez: baixe se quiser')
   await beto.getByRole('button', { name: 'Rei de ouros' }).click()
-  await beto.getByRole('button', { name: 'Descartar' }).click()
+  await beto.getByRole('button', { name: 'Jogar carta selecionada no lixo' }).click()
   await expect(beto.getByRole('heading', { name: 'O monte acabou' })).toBeVisible()
   const revealed = beto.getByRole('region', { name: 'Cartas restantes de todos os jogadores' })
   await expect(revealed.locator('.revealed-hand')).toHaveCount(4)
@@ -277,7 +323,7 @@ test('batida que encerra só a rodada revela as quatro mãos', async ({ browser 
   } } })
   await expect(hand(ana)).toHaveCount(1)
   await hand(ana).first().click()
-  await ana.getByRole('button', { name: 'Descartar' }).click()
+  await ana.getByRole('button', { name: 'Jogar carta selecionada no lixo' }).click()
   await expect(ana.getByRole('heading', { name: /bateu/ })).toBeVisible()
   const revealed = ana.getByRole('region', { name: 'Cartas restantes de todos os jogadores' })
   await expect(revealed.locator('.revealed-hand')).toHaveCount(4)

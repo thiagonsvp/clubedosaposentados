@@ -36,8 +36,12 @@ const NO_HAND: CardId[] = []
 function fitMelds(section: HTMLElement) {
   const content = section.querySelector<HTMLElement>('.melds')
   if (!content) return
-  for (let percent = 100; percent >= 45; percent -= 5) {
-    content.style.zoom = String(percent / 100)
+  content.style.removeProperty('zoom')
+  const card = content.querySelector<HTMLElement>('.card.mini')
+  if (!card) return
+  const width = card.offsetWidth
+  for (let step = width + 2; step >= Math.max(28, Math.round(width * .56)); step -= 2) {
+    content.style.setProperty('--meld-step', `${step}px`)
     if (section.scrollHeight <= section.clientHeight + 1 && section.scrollWidth <= section.clientWidth + 1) break
   }
 }
@@ -49,18 +53,7 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
   const myTeam = teamOf(base)
   const teams = [myTeam, (1 - myTeam) as 0 | 1] as const
   const hand = match.hand ?? NO_HAND
-  const tableCardCount = match.melds.flat().reduce((total, meld) => total + meld.cards.length, 0)
   const sectionRefs = useRef<[HTMLElement | null, HTMLElement | null]>([null, null])
-
-  useEffect(() => {
-    const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
-    if (!viewport) return
-    const previous = viewport.content
-    const crowd = Math.max(hand.length - 11, (tableCardCount - 10) * 1.2, 0)
-    const scale = Math.max(.5625, .75 - crowd * .00625)
-    viewport.content = `width=device-width, initial-scale=${scale.toFixed(4)}, viewport-fit=cover`
-    return () => { viewport.content = previous }
-  }, [hand.length, tableCardCount])
 
   useLayoutEffect(() => {
     const sections = sectionRefs.current.filter((section): section is HTMLElement => section !== null)
@@ -293,6 +286,17 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
         {lastMove && <div className="move-line"><strong>{lastMove}</strong>
           <button className="link" onClick={() => setPanel('moves')}>Jogadas</button></div>}
         {chatNotice && <button className="chat-toast" onClick={() => setPanel('chat')}>Nova mensagem de {chatNotice.name} · Abrir chat</button>}
+        {mustOpen && (canLayDown || draft.melds.length > 0) && (
+          <div className="floating-actions">
+            {draft.melds.length > 0 && (
+              <button type="button" className="primary" disabled={!canPlay || staged < OPENING_MINIMUM}
+                onClick={() => { clearErrors(); void send({ type: 'play', action: { type: 'meld', melds: draft.melds } }) }}>
+                Baixar ({staged} de {OPENING_MINIMUM})
+              </button>
+            )}
+            {canLayDown && <button type="button" className="primary" onClick={layDown}>Separar jogo</button>}
+          </div>
+        )}
       </div>
 
       {me === null ? (
@@ -316,21 +320,7 @@ export function Mesa({ table, view, match }: { table: TableHook; view: TableView
               </div>
             )}
             <Hand hand={hand} draft={draft} fresh={known.fresh} freshSource={known.source} focusCard={known.focus}
-              tableCardCount={tableCardCount} onToggle={pick} />
-          </div>
-          <div className="actions">
-            {mustOpen && (
-              <button disabled={!canPlay || staged < OPENING_MINIMUM} className="primary"
-                onClick={() => { clearErrors(); void send({ type: 'play', action: { type: 'meld', melds: draft.melds } }) }}>
-                Baixar ({staged} de {OPENING_MINIMUM})
-              </button>
-            )}
-            <button className={mustOpen ? '' : 'primary'} disabled={!canPlay || draft.selected.length < 3} onClick={layDown}>
-              {mustOpen ? 'Separar jogo' : 'Baixar jogo'}
-            </button>
-            <button className="discard" disabled={!canDiscard} onClick={discardSelected}>
-              Descartar
-            </button>
+              onToggle={pick} />
           </div>
         </footer>
       )}

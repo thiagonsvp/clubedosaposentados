@@ -378,14 +378,6 @@ input {
 .board .hand .card-index b { font-size: clamp(1.1rem, calc(var(--w) * .41), 2rem); }
 .board .hand .card-index i { font-size: clamp(.85rem, calc(var(--w) * .3), 1.5rem); }
 .board .hand .card-pip { font-size: clamp(1.2rem, calc(var(--w) * .46), 2.3rem); }
-.board .actions .primary { border-color: #ffe0a0; background: linear-gradient(165deg, #f6d78d, #ae7b3d); box-shadow: inset 0 2px #fff4c8c9, 0 0 20px #f1c5749c; }
-.board .actions .discard {
-  border-color: #83e4f4;
-  background: linear-gradient(165deg, #33c8dd, #137891 83%);
-  box-shadow: inset 0 2px #d5ffffa3, 0 0 19px #35d4e3a1;
-  color: #f4feff;
-}
-.board .actions button:disabled { opacity: .62; }
 
 @media (max-width: 390px) {
   .board .table-middle { gap: .25rem; }

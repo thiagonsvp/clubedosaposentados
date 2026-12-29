@@ -17,7 +17,7 @@ test('quatro jogam, um assiste, e ninguém vê carta alheia', async ({ browser }
     await page.getByRole('button', { name: /Comprar do monte/ }).click()
     await expect(hand(page)).toHaveCount(12)
     await hand(page).first().click()
-    await page.getByRole('button', { name: 'Descartar' }).click()
+    await page.getByRole('button', { name: 'Jogar carta selecionada no lixo' }).click()
     await expect(hand(page)).toHaveCount(11)
   }
 

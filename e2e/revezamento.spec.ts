@@ -19,7 +19,7 @@ test('batida vence a partida, sorteia quem sai e sobe o ranking', async ({ brows
   })
   await expect(ana.getByText('Limpa')).toBeVisible()
   await hand(ana).first().click()
-  await ana.getByRole('button', { name: 'Descartar' }).click()
+  await ana.getByRole('button', { name: 'Jogar carta selecionada no lixo' }).click()
   await expect(ana.getByRole('heading', { name: 'Vocês venceram' })).toBeVisible()
   const revealed = ana.getByRole('region', { name: 'Cartas restantes de todos os jogadores' })
   await expect(revealed.locator('.revealed-hand')).toHaveCount(4)
@@ -75,7 +75,9 @@ test('mão de 32 cartas cabe na largura de 360 px e, rolando, todas são tocáve
   // Vulnerável: separa dois jogos antes de abrir com 75.
   const pick = (name: string) => ana.getByRole('button', { name, exact: true }).click()
   for (const n of ['10 de espadas', 'Valete de espadas', 'Dama de espadas', 'Rei de espadas', 'Ás de espadas']) await pick(n)
+  await expect(ana.locator('.floating-actions').getByRole('button', { name: 'Separar jogo' })).toBeInViewport({ ratio: 1 })
   await ana.getByRole('button', { name: 'Separar jogo' }).click()
+  await expect(ana.getByRole('button', { name: 'Separar jogo' })).toHaveCount(0)
   await expect(ana.getByRole('button', { name: 'Baixar (55 de 75)' })).toBeDisabled()
   for (const n of ['Valete de copas', 'Dama de copas', 'Rei de copas']) await pick(n)
   await ana.getByRole('button', { name: 'Separar jogo' }).click()
@@ -87,7 +89,7 @@ test('mão de 32 cartas cabe na largura de 360 px e, rolando, todas são tocáve
   await expect(hand(ana)).toHaveCount(23)
   // Curinga que cabe nas duas pontas: pergunta o lado.
   for (const n of ['5 de copas', '6 de copas', '2 de ouros']) await pick(n)
-  await ana.getByRole('button', { name: 'Baixar jogo' }).click()
+  await ana.locator('.felt > section').last().click({ position: { x: 10, y: 10 } })
   await ana.getByRole('button', { name: 'Embaixo da sequência' }).click()
   await expect(hand(ana)).toHaveCount(20)
   await ana.setViewportSize({ width: 1280, height: 800 })

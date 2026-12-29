@@ -44,16 +44,22 @@ test('personalização da mesa e do baralho fica salva no celular', async ({ bro
     } } })
   }
   const initialCardWidth = (await page.locator('.hand .card').first().boundingBox())!.width
+  const initialStep = (await page.locator('.hand-card').first().boundingBox())!.width
   await setHand(cs('3S 4S 5S 6S 7S 8S 9S 10S JS QS KS 3H 4H 5H 6H 7H 8H 9H'))
   await expect(page.locator('.hand-card')).toHaveCount(18)
-  await expect.poll(() => page.evaluate(() => window.visualViewport?.scale)).toBeLessThan(.75)
+  await expect.poll(() => page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(.75, 2)
   const crowdedCardWidth = (await page.locator('.hand .card').first().boundingBox())!.width
-  expect(crowdedCardWidth).toBeLessThan(initialCardWidth)
+  expect(crowdedCardWidth).toBe(initialCardWidth)
+  expect((await page.locator('.hand-card').first().boundingBox())!.width).toBeLessThan(initialStep)
   expect(await page.locator('.hand-scroll').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+  await page.locator('.hand-card').first().click()
+  await page.locator('.hand-card').nth(1).click()
+  await expect(page.locator('.hand-card[aria-pressed=true]')).toHaveCount(2)
   await setHand(cs('3S 4S 5S 6S 7S'))
   await expect(page.locator('.hand-card')).toHaveCount(5)
   await expect.poll(() => page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(.75, 2)
-  expect((await page.locator('.hand .card').first().boundingBox())!.width).toBeGreaterThan(crowdedCardWidth)
+  expect((await page.locator('.hand .card').first().boundingBox())!.width).toBe(crowdedCardWidth)
+  expect((await page.locator('.hand-card').first().boundingBox())!.width).toBeGreaterThanOrEqual(crowdedCardWidth)
   await setHand(original)
   await expect(page.locator('.hand-card')).toHaveCount(original.length)
 

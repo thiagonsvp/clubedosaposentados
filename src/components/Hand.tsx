@@ -3,9 +3,9 @@ import type { CardId } from '../../supabase/functions/_shared/game/cards.ts'
 import { type Draft, sortHand } from '../selection.ts'
 import { CardFace, cardName } from './Card.tsx'
 
-export function Hand({ hand, draft, fresh, freshSource, focusCard, tableCardCount, onToggle }: {
+export function Hand({ hand, draft, fresh, freshSource, focusCard, onToggle }: {
   hand: CardId[]; draft: Draft; fresh: CardId[]; freshSource: 'stock' | 'discard' | null
-  focusCard: CardId | null; tableCardCount: number; onToggle: (card: CardId) => void
+  focusCard: CardId | null; onToggle: (card: CardId) => void
 }) {
   const handRef = useRef<HTMLDivElement>(null)
   const [availableWidth, setAvailableWidth] = useState(390)
@@ -21,14 +21,12 @@ export function Hand({ hand, draft, fresh, freshSource, focusCard, tableCardCoun
     return () => observer.disconnect()
   }, [])
   const wide = window.innerWidth >= 768
-  const tableScale = Math.max(.78, 1 - Math.max(0, tableCardCount - 10) * .012)
-  const fullWidth = Math.round((wide ? 88 : 78) * tableScale)
-  const fullHeight = Math.round((wide ? 132 : 126) * tableScale)
+  const cardWidth = wide ? 70 : 60
+  const cardHeight = wide ? 106 : 92
   const usableWidth = Math.max(120, availableWidth - 8)
-  const overlap = .62
-  const cardWidth = Math.max(40, Math.min(fullWidth, Math.floor(usableWidth / (1 + Math.max(0, cards.length - 1) * overlap))))
-  const cardHeight = Math.round(fullHeight * cardWidth / fullWidth)
-  const step = Math.max(30, Math.floor(cardWidth * overlap))
+  const preferredStep = cardWidth + 4
+  const step = Math.max(28, Math.min(preferredStep,
+    Math.floor((usableWidth - cardWidth) / Math.max(1, cards.length - 1))))
   const perRow = Math.max(1, Math.min(cards.length, Math.floor((usableWidth - cardWidth) / step) + 1))
   useEffect(() => {
     if (focusCard === null) return
